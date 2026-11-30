@@ -5,7 +5,7 @@ import { getDrizzleDb, isDatabaseConfigured } from '@/lib/db/pg';
 import * as schema from '@/src/db/schema';
 import fs from 'fs';
 import path from 'path';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
@@ -42,10 +42,21 @@ function writeDb(data: any) {
   }
 }
 
+function matchWhereClause(item: any, where?: any[]): boolean {
+  if (!where || where.length === 0) return true;
+  return where.every((w: any) => {
+    const val = item?.[w.field];
+    if (w.operator === 'eq' || !w.operator) return val === w.value;
+    if (w.operator === 'ne') return val !== w.value;
+    if (w.operator === 'in' && Array.isArray(w.value)) return w.value.includes(val);
+    return false;
+  });
+}
+
 function jsonFileAdapter() {
   return {
     id: 'json-file-adapter',
-    create: async ({ model, data, select }: any) => {
+    create: async ({ model, data }: any) => {
       const db = readDb();
       if (!db[model]) db[model] = [];
       const record = { ...data };
@@ -56,44 +67,113 @@ function jsonFileAdapter() {
     findOne: async ({ model, where }: any) => {
       const db = readDb();
       const records = db[model] || [];
-      return records.find((item: any) => {
-        return where.every((w: any) => {
-          if (w.operator === 'eq' || !w.operator) {
-            return item[w.field] === w.value;
-          }
-          return false;
-        });
-      }) || null;
+      return records.find((item: any) => matchWhereClause(item, where)) || null;
     },
     findMany: async ({ model, where }: any) => {
       const db = readDb();
       const records = db[model] || [];
-      if (!where || where.length === 0) return records;
-      return records.filter((item: any) => {
-        return where.every((w: any) => item[w.field] === w.value);
-      });
+      return records.filter((item: any) => matchWhereClause(item, where));
     },
     update: async ({ model, where, update }: any) => {
       const db = readDb();
       const records = db[model] || [];
-      const index = records.findIndex((item: any) => {
-        return where.every((w: any) => item[w.field] === w.value);
-      });
+      const index = records.findIndex((item: any) => matchWhereClause(item, where));
       if (index === -1) return null;
       records[index] = { ...records[index], ...update };
       writeDb(db);
       return records[index];
     },
+    updateMany: async ({ model, where, update }: any) => {
+      const db = readDb();
+      const records = db[model] || [];
+      let count = 0;
+      db[model] = records.map((item: any) => {
+        if (matchWhereClause(item, where)) {
+          count += 1;
+          return { ...item, ...update };
+        }
+        return item;
+      });
+      writeDb(db);
+      return count;
+    },
     delete: async ({ model, where }: any) => {
       const db = readDb();
       const records = db[model] || [];
-      db[model] = records.filter((item: any) => {
-        return !where.every((w: any) => item[w.field] === w.value);
-      });
+      db[model] = records.filter((item: any) => !matchWhereClause(item, where));
       writeDb(db);
       return true;
     },
+    deleteMany: async ({ model, where }: any) => {
+      const db = readDb();
+      const records = db[model] || [];
+      const remaining = records.filter((item: any) => !matchWhereClause(item, where));
+      const deletedCount = records.length - remaining.length;
+      db[model] = remaining;
+      writeDb(db);
+      return deletedCount;
+    },
   };
+}
+
+export function readFallbackUsers() {
+  const db = readDb();
+  const records = Array.isArray(db.user) ? db.user : [];
+  return records.map((u: any) => ({
+    id: String(u.id),
+    name: String(u.name || ''),
+    email: String(u.email || ''),
+    role: (u.role as string) || 'member',
+    department: u.department || undefined,
+    pole: u.pole || undefined,
+    grade: u.grade || undefined,
+    status: u.status || 'active',
+    avatarUrl: u.image || undefined,
+    createdAt: u.createdAt ? new Date(u.createdAt).toISOString() : new Date().toISOString(),
+  }));
+}
+
+export function adminResetFallbackUserPassword(
+  userId: string,
+  hashedPassword: string,
+  revokeSessions: boolean
+): { found: boolean } {
+  const db = readDb();
+  if (!Array.isArray(db.user)) return { found: false };
+
+  const targetUser = db.user.find((u: any) => u?.id === userId);
+  if (!targetUser) return { found: false };
+
+  if (!Array.isArray(db.account)) db.account = [];
+  const nowIso = new Date().toISOString();
+  const accountIdx = db.account.findIndex(
+    (a: any) => a?.userId === userId && a?.providerId === 'credential'
+  );
+
+  if (accountIdx >= 0) {
+    db.account[accountIdx] = {
+      ...db.account[accountIdx],
+      password: hashedPassword,
+      updatedAt: nowIso,
+    };
+  } else {
+    db.account.push({
+      id: `acc_${randomUUID()}`,
+      accountId: userId,
+      providerId: 'credential',
+      userId,
+      password: hashedPassword,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+  }
+
+  if (revokeSessions && Array.isArray(db.session)) {
+    db.session = db.session.filter((s: any) => s?.userId !== userId);
+  }
+
+  writeDb(db);
+  return { found: true };
 }
 
 function getAuthDatabase() {

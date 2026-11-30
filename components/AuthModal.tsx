@@ -30,6 +30,7 @@ import {
   MIN_PASSWORD_LENGTH,
   evaluatePasswordPolicy,
   formatAuthErrorFrench,
+  validateChangePasswordFields,
   validateSignInFields,
   validateSignUpFields,
 } from '@/lib/auth-password-policy';
@@ -82,7 +83,20 @@ const AuthModalInner: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
   const [hasAttemptedSignUp, setHasAttemptedSignUp] = useState(false);
   const [isSignUpPasswordFocused, setIsSignUpPasswordFocused] = useState(false);
 
+  // Change Password state (logged-in account)
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
+  const [hasAttemptedPasswordChange, setHasAttemptedPasswordChange] = useState(false);
+  const [isNewPasswordFocused, setIsNewPasswordFocused] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
   const passwordEvaluation = evaluatePasswordPolicy(signUpPassword);
+  const newPasswordEvaluation = evaluatePasswordPolicy(newPassword);
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,6 +217,71 @@ const AuthModalInner: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
     } catch (err: unknown) {
       setErrorMessage(formatAuthErrorFrench(err, 'signout'));
       setIsLoading(false);
+    }
+  };
+
+  const resetChangePasswordForm = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setShowCurrentPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmNewPassword(false);
+    setHasAttemptedPasswordChange(false);
+    setIsNewPasswordFocused(false);
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setHasAttemptedPasswordChange(true);
+
+    const fieldError = validateChangePasswordFields({
+      currentPassword,
+      newPassword,
+      confirmPassword: confirmNewPassword,
+    });
+    if (fieldError) {
+      setErrorMessage(fieldError);
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      let bearerToken: string | null = null;
+      if (typeof window !== 'undefined') {
+        try {
+          bearerToken = localStorage.getItem('planit_auth_token');
+        } catch {}
+      }
+
+      const res = await authClient.changePassword(
+        {
+          currentPassword,
+          newPassword,
+          revokeOtherSessions: false,
+        },
+        bearerToken
+          ? {
+              headers: {
+                Authorization: `Bearer ${bearerToken}`,
+              },
+            }
+          : undefined
+      );
+
+      if (res?.error) {
+        setErrorMessage(formatAuthErrorFrench(res.error, 'changePassword'));
+      } else {
+        setSuccessMessage('Votre mot de passe a été modifié avec succès.');
+        resetChangePasswordForm();
+        setIsChangePasswordOpen(false);
+      }
+    } catch (err: unknown) {
+      setErrorMessage(formatAuthErrorFrench(err, 'changePassword'));
+    } finally {
+      setIsChangingPassword(false);
     }
   };
 
@@ -390,6 +469,177 @@ const AuthModalInner: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
                       Connecté en session sécurisée
                     </span>
                   </div>
+                </div>
+
+                {/* Modifier mon mot de passe */}
+                <div className="rounded-2xl border border-[#D8E2EC] dark:border-[#94B8D6]/20 bg-[#F4F7FA] dark:bg-[#061826]/55 overflow-hidden">
+                  <button
+                    id="toggle-change-password-btn"
+                    type="button"
+                    onClick={() => {
+                      setIsChangePasswordOpen((prev) => !prev);
+                      setErrorMessage(null);
+                      setSuccessMessage(null);
+                    }}
+                    className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#EDF2F7] dark:hover:bg-[#103049]/70 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 text-xs font-bold text-[#0B1F30] dark:text-white">
+                      <KeyRound className="w-4 h-4 text-[#004266] dark:text-[#7CC4EB]" />
+                      <span>Modifier mon mot de passe</span>
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#004266] dark:text-[#7CC4EB]">
+                      {isChangePasswordOpen ? 'Masquer' : 'Ouvrir'}
+                    </span>
+                  </button>
+
+                  {isChangePasswordOpen && (
+                    <form
+                      onSubmit={handleChangePassword}
+                      noValidate
+                      className="px-4 pb-4 pt-2 border-t border-[#D8E2EC] dark:border-[#94B8D6]/18 space-y-3 bg-white dark:bg-[#0B2438]/60"
+                    >
+                      <div>
+                        <label
+                          htmlFor="current-password-input"
+                          className="block text-[11px] font-bold text-[#486075] dark:text-slate-300 mb-1"
+                        >
+                          Mot de passe actuel
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-3.5 h-3.5 text-[#486075] dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            id="current-password-input"
+                            type={showCurrentPassword ? 'text' : 'password'}
+                            required
+                            autoComplete="current-password"
+                            value={currentPassword}
+                            onChange={(e) => {
+                              setCurrentPassword(e.target.value);
+                              if (errorMessage) setErrorMessage(null);
+                            }}
+                            placeholder="Votre mot de passe actuel"
+                            className="w-full pl-9 pr-9 py-2 text-xs rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-white dark:bg-[#061826]/80 text-[#0B1F30] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowCurrentPassword((prev) => !prev)}
+                            aria-label={showCurrentPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#486075] dark:text-slate-400 hover:text-[#0B1F30] dark:hover:text-white cursor-pointer"
+                          >
+                            {showCurrentPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="new-password-input"
+                          className="block text-[11px] font-bold text-[#486075] dark:text-slate-300 mb-1"
+                        >
+                          Nouveau mot de passe
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-3.5 h-3.5 text-[#486075] dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            id="new-password-input"
+                            type={showNewPassword ? 'text' : 'password'}
+                            required
+                            minLength={MIN_PASSWORD_LENGTH}
+                            maxLength={MAX_PASSWORD_LENGTH}
+                            autoComplete="new-password"
+                            value={newPassword}
+                            onFocus={() => setIsNewPasswordFocused(true)}
+                            onChange={(e) => {
+                              setNewPassword(e.target.value);
+                              if (errorMessage) setErrorMessage(null);
+                            }}
+                            placeholder={`Minimum ${MIN_PASSWORD_LENGTH} caractères`}
+                            className={`w-full pl-9 pr-9 py-2 text-xs rounded-xl border bg-white dark:bg-[#061826]/80 text-[#0B1F30] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                              hasAttemptedPasswordChange && !newPasswordEvaluation.isValidForSignUp
+                                ? 'border-rose-400 dark:border-rose-500 focus:ring-rose-500'
+                                : newPassword.length > 0 && newPasswordEvaluation.isValidForSignUp
+                                  ? 'border-emerald-400 dark:border-emerald-500/70 focus:ring-[#004266] dark:focus:ring-[#3895C9]'
+                                  : 'border-[#D8E2EC] dark:border-[#94B8D6]/25 focus:ring-[#004266] dark:focus:ring-[#3895C9]'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewPassword((prev) => !prev)}
+                            aria-label={showNewPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#486075] dark:text-slate-400 hover:text-[#0B1F30] dark:hover:text-white cursor-pointer"
+                          >
+                            {showNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+
+                        {(isNewPasswordFocused ||
+                          newPassword.length > 0 ||
+                          hasAttemptedPasswordChange) && (
+                          <PasswordStrengthIndicator
+                            password={newPassword}
+                            showBlockingAlert={hasAttemptedPasswordChange}
+                          />
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="confirm-new-password-input"
+                          className="block text-[11px] font-bold text-[#486075] dark:text-slate-300 mb-1"
+                        >
+                          Confirmer le nouveau mot de passe
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-3.5 h-3.5 text-[#486075] dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            id="confirm-new-password-input"
+                            type={showConfirmNewPassword ? 'text' : 'password'}
+                            required
+                            autoComplete="new-password"
+                            value={confirmNewPassword}
+                            onChange={(e) => {
+                              setConfirmNewPassword(e.target.value);
+                              if (errorMessage) setErrorMessage(null);
+                            }}
+                            placeholder="Ressaisissez le nouveau mot de passe"
+                            className="w-full pl-9 pr-9 py-2 text-xs rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-white dark:bg-[#061826]/80 text-[#0B1F30] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmNewPassword((prev) => !prev)}
+                            aria-label={showConfirmNewPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#486075] dark:text-slate-400 hover:text-[#0B1F30] dark:hover:text-white cursor-pointer"
+                          >
+                            {showConfirmNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <Button
+                          id="save-new-password-btn"
+                          type="submit"
+                          variant="default"
+                          disabled={isChangingPassword}
+                          className="flex-1 text-xs font-bold py-2 rounded-xl cursor-pointer"
+                        >
+                          {isChangingPassword ? 'Enregistrement...' : 'Enregistrer le mot de passe'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            resetChangePasswordForm();
+                            setIsChangePasswordOpen(false);
+                            setErrorMessage(null);
+                          }}
+                          className="text-xs rounded-xl cursor-pointer"
+                        >
+                          Annuler
+                        </Button>
+                      </div>
+                    </form>
+                  )}
                 </div>
 
                 <div className="pt-2 flex flex-col gap-2">

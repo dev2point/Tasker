@@ -4,6 +4,7 @@ import { user as userTable } from '@/src/db/schema';
 import { eq } from 'drizzle-orm';
 import { User, UserRole } from '@/types/user';
 import { getAuthenticatedUser } from '@/lib/auth-server';
+import { readFallbackUsers } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,8 +21,8 @@ export async function GET(req: NextRequest) {
 
   if (!db || !isDatabaseConfigured()) {
     return NextResponse.json({
-      source: 'offline',
-      users: [],
+      source: 'local_fallback',
+      users: readFallbackUsers(),
     });
   }
 

@@ -118,6 +118,27 @@ export function validateSignUpFields(input: {
   return null;
 }
 
+export function validateChangePasswordFields(input: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}): string | null {
+  if (!input.currentPassword) {
+    return 'Veuillez saisir votre mot de passe actuel.';
+  }
+  const evaluation = evaluatePasswordPolicy(input.newPassword);
+  if (!evaluation.isValidForSignUp) {
+    return evaluation.blockingError;
+  }
+  if (input.newPassword === input.currentPassword) {
+    return 'Le nouveau mot de passe doit être différent du mot de passe actuel.';
+  }
+  if (input.confirmPassword !== input.newPassword) {
+    return 'La confirmation ne correspond pas au nouveau mot de passe.';
+  }
+  return null;
+}
+
 type AuthErrorLike = {
   code?: string;
   message?: string;
@@ -146,7 +167,7 @@ function extractAuthErrorDetails(error: unknown): AuthErrorLike {
  */
 export function formatAuthErrorFrench(
   error: unknown,
-  context: 'signin' | 'signup' | 'signout' = 'signin'
+  context: 'signin' | 'signup' | 'signout' | 'changePassword' = 'signin'
 ): string {
   const { code, message, status } = extractAuthErrorDetails(error);
   const normalizedCode = (code || '').toUpperCase().trim();
@@ -180,7 +201,9 @@ export function formatAuthErrorFrench(
     normalizedMsg.includes('invalid password') ||
     normalizedMsg.includes('credential account not found')
   ) {
-    return 'Adresse email ou mot de passe incorrect.';
+    return context === 'changePassword'
+      ? 'Le mot de passe actuel saisi est incorrect.'
+      : 'Adresse email ou mot de passe incorrect.';
   }
 
   if (
@@ -256,6 +279,9 @@ export function formatAuthErrorFrench(
   }
   if (context === 'signout') {
     return 'Impossible de finaliser la déconnexion pour le moment.';
+  }
+  if (context === 'changePassword') {
+    return 'Impossible de modifier le mot de passe. Vérifiez vos informations et réessayez.';
   }
   return 'Impossible de vous connecter. Vérifiez vos identifiants et réessayez.';
 }

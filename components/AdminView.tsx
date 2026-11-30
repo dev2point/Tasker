@@ -14,6 +14,11 @@ import {
   Filter,
   LayoutDashboard,
   Lock,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +27,12 @@ import { User, UserRole } from '@/types/user';
 import { Task, Category } from '@/types/task';
 import { soundManager } from '@/lib/sound';
 import { CategoryIcon } from '@/components/CategoryIcon';
+import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthIndicator';
+import {
+  evaluatePasswordPolicy,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+} from '@/lib/auth-password-policy';
 
 interface AdminViewProps {
   currentUser: User | null;
@@ -72,6 +83,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
+
+  // Admin password reset modal state
+  const [resetTargetUser, setResetTargetUser] = useState<User | null>(null);
+  const [resetMode, setResetMode] = useState<'generate' | 'manual'>('generate');
+  const [resetManualPassword, setResetManualPassword] = useState('');
+  const [showResetManualPassword, setShowResetManualPassword] = useState(false);
+  const [hasAttemptedManualReset, setHasAttemptedManualReset] = useState(false);
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
+  const [resetModalError, setResetModalError] = useState<string | null>(null);
+  const [generatedTempPassword, setGeneratedTempPassword] = useState<string | null>(null);
+  const [hasCopiedTempPassword, setHasCopiedTempPassword] = useState(false);
+
+  const resetPasswordPolicy = evaluatePasswordPolicy(resetManualPassword);
 
   const handleSyncTasks = async () => {
     setIsSyncing(true);
@@ -178,6 +202,102 @@ export const AdminView: React.FC<AdminViewProps> = ({
     } catch (err) {
       console.error(err);
     }
+  };
+
+  const handleOpenResetPassword = (user: User) => {
+    setResetTargetUser(user);
+    setResetMode('generate');
+    setResetManualPassword('');
+    setShowResetManualPassword(false);
+    setHasAttemptedManualReset(false);
+    setResetModalError(null);
+    setGeneratedTempPassword(null);
+    setHasCopiedTempPassword(false);
+  };
+
+  const handleCloseResetPassword = () => {
+    setResetTargetUser(null);
+    setResetManualPassword('');
+    setShowResetManualPassword(false);
+    setHasAttemptedManualReset(false);
+    setResetModalError(null);
+    setGeneratedTempPassword(null);
+    setHasCopiedTempPassword(false);
+  };
+
+  const handleSubmitResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTargetUser) return;
+
+    setResetModalError(null);
+    if (resetMode === 'manual') {
+      setHasAttemptedManualReset(true);
+      if (!resetPasswordPolicy.isValidForSignUp) {
+        setResetModalError(resetPasswordPolicy.blockingError || 'Mot de passe invalide.');
+        return;
+      }
+    }
+
+    setIsResettingPassword(true);
+    try {
+      let bearerToken: string | null = null;
+      if (typeof window !== 'undefined') {
+        try {
+          bearerToken = localStorage.getItem('planit_auth_token');
+        } catch {}
+      }
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (bearerToken) {
+        headers.Authorization = `Bearer ${bearerToken}`;
+      }
+
+      const res = await fetch('/api/users/reset-password', {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({
+          userId: resetTargetUser.id,
+          mode: resetMode,
+          ...(resetMode === 'manual' ? { newPassword: resetManualPassword } : {}),
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setResetModalError(data?.error || 'Impossible de réinitialiser le mot de passe.');
+        return;
+      }
+
+      soundManager.playClickSound();
+      if (resetMode === 'generate' && data?.temporaryPassword) {
+        setGeneratedTempPassword(data.temporaryPassword);
+        setUserActionMessage({
+          type: 'success',
+          text: `Mot de passe temporaire généré pour ${resetTargetUser.name}.`,
+        });
+      } else {
+        const targetName = resetTargetUser.name;
+        handleCloseResetPassword();
+        setUserActionMessage({
+          type: 'success',
+          text: `Le mot de passe de ${targetName} a été réinitialisé avec succès.`,
+        });
+      }
+    } catch {
+      setResetModalError('Erreur de communication avec le serveur.');
+    } finally {
+      setIsResettingPassword(false);
+    }
+  };
+
+  const handleCopyTempPassword = async () => {
+    if (!generatedTempPassword || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(generatedTempPassword);
+      setHasCopiedTempPassword(true);
+      setTimeout(() => setHasCopiedTempPassword(false), 2500);
+    } catch {}
   };
 
   const departments = useMemo(() => {
@@ -780,6 +900,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             )}
 
                             {!isCurrent && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenResetPassword(user)}
+                                title={`Réinitialiser le mot de passe de ${user.name}`}
+                                aria-label={`Réinitialiser le mot de passe de ${user.name}`}
+                                className="p-1.5 rounded-lg text-[#486075] hover:text-[#004266] hover:bg-[#004266]/10 dark:text-[#9FB3C8] dark:hover:text-[#7CC4EB] dark:hover:bg-[#3895C9]/20 transition-colors cursor-pointer"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            {!isCurrent && (
                               isPendingDelete ? (
                                 <div className="flex items-center gap-1">
                                   <Button
@@ -1148,6 +1280,218 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   </Button>
                 </div>
               </form>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* MODAL: Admin Reset Collaborator Password */}
+      {resetTargetUser && (
+        <ModalPortal>
+          <div
+            onClick={handleCloseResetPassword}
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#061826]/70 backdrop-blur-md p-4 animate-in fade-in duration-150 cursor-pointer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-reset-password-title"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-white dark:bg-[#0B2438] rounded-2xl shadow-2xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 overflow-hidden text-[#0B1F30] dark:text-[#F1F5F9] cursor-default"
+            >
+              <div className="bg-[#004266] p-4 sm:p-5 flex items-center justify-between text-white">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-[#FFB35C] shrink-0">
+                    <KeyRound className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 id="admin-reset-password-title" className="font-bold text-sm truncate">
+                      Réinitialiser le mot de passe
+                    </h3>
+                    <p className="text-[11px] text-white/75 font-medium truncate">
+                      {resetTargetUser.name} • {resetTargetUser.email}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCloseResetPassword}
+                  aria-label="Fermer la fenêtre"
+                  className="p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/15 transition-colors cursor-pointer shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 text-xs">
+                {resetModalError && (
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-500/40 text-rose-800 dark:text-rose-200 font-medium">
+                    {resetModalError}
+                  </div>
+                )}
+
+                {generatedTempPassword ? (
+                  <div className="space-y-4">
+                    <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 space-y-2">
+                      <div className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>Mot de passe temporaire enregistré</span>
+                      </div>
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-200/90 leading-relaxed">
+                        Communiquez ce mot de passe à <strong>{resetTargetUser.name}</strong> par un canal sécurisé. Il ne sera plus affiché après la fermeture de cette fenêtre.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#F4F7FA] dark:bg-[#103049] border border-[#D8E2EC] dark:border-[#94B8D6]/25">
+                      <code className="flex-1 font-mono text-sm font-bold tracking-wider text-[#004266] dark:text-[#7CC4EB] select-all break-all px-1">
+                        {generatedTempPassword}
+                      </code>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={handleCopyTempPassword}
+                        className="gap-1.5 shrink-0 cursor-pointer"
+                      >
+                        {hasCopiedTempPassword ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Copié</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copier</span>
+                          </>
+                        )}
+                      </Button>
+                    </div>
+
+                    <p className="text-[11px] text-[#486075] dark:text-[#9FB3C8]">
+                      Les sessions actives de ce collaborateur ont été fermées. Invitez-le à modifier ce mot de passe dès sa reconnexion depuis « Mon Compte ».
+                    </p>
+
+                    <div className="flex justify-end pt-1">
+                      <Button
+                        type="button"
+                        variant="default"
+                        size="sm"
+                        onClick={handleCloseResetPassword}
+                        className="font-bold cursor-pointer"
+                      >
+                        Terminer
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSubmitResetPassword} noValidate className="space-y-4">
+                    <div className="flex p-1 bg-[#EDF2F7] dark:bg-[#061826] rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/20">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetMode('generate');
+                          setResetModalError(null);
+                        }}
+                        className={`flex-1 py-2 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          resetMode === 'generate'
+                            ? 'bg-[#004266] text-white shadow-xs dark:bg-[#3895C9] dark:text-[#061826]'
+                            : 'text-[#486075] dark:text-[#9FB3C8] hover:text-[#0B1F30] dark:hover:text-white'
+                        }`}
+                      >
+                        Mot de passe temporaire
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetMode('manual');
+                          setResetModalError(null);
+                        }}
+                        className={`flex-1 py-2 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          resetMode === 'manual'
+                            ? 'bg-[#004266] text-white shadow-xs dark:bg-[#3895C9] dark:text-[#061826]'
+                            : 'text-[#486075] dark:text-[#9FB3C8] hover:text-[#0B1F30] dark:hover:text-white'
+                        }`}
+                      >
+                        Saisir manuellement
+                      </button>
+                    </div>
+
+                    {resetMode === 'generate' ? (
+                      <div className="p-3.5 rounded-xl bg-[#F4F7FA] dark:bg-[#103049] border border-[#D8E2EC] dark:border-[#94B8D6]/20 space-y-1.5">
+                        <div className="font-bold text-[#0B1F30] dark:text-[#F1F5F9]">
+                          Génération automatique sécurisée (16 caractères)
+                        </div>
+                        <p className="text-[11px] text-[#486075] dark:text-[#9FB3C8] leading-relaxed">
+                          Un nouveau mot de passe temporaire aléatoire sera créé et les éventuelles sessions ouvertes de <strong>{resetTargetUser.name}</strong> seront déconnectées.
+                        </p>
+                      </div>
+                    ) : (
+                      <div>
+                        <label
+                          htmlFor="admin-manual-reset-password"
+                          className="block font-bold text-[#0B1F30] dark:text-[#F1F5F9] mb-1"
+                        >
+                          Nouveau mot de passe
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-3.5 h-3.5 text-[#486075] dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            id="admin-manual-reset-password"
+                            type={showResetManualPassword ? 'text' : 'password'}
+                            required
+                            minLength={MIN_PASSWORD_LENGTH}
+                            maxLength={MAX_PASSWORD_LENGTH}
+                            autoComplete="new-password"
+                            value={resetManualPassword}
+                            onChange={(e) => {
+                              setResetManualPassword(e.target.value);
+                              if (resetModalError) setResetModalError(null);
+                            }}
+                            placeholder={`Minimum ${MIN_PASSWORD_LENGTH} caractères`}
+                            className="w-full pl-9 pr-9 py-2 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-[#F4F7FA] dark:bg-[#103049] text-[#0B1F30] dark:text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-hidden focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowResetManualPassword((prev) => !prev)}
+                            aria-label={showResetManualPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#486075] dark:text-slate-400 hover:text-[#0B1F30] dark:hover:text-white cursor-pointer"
+                          >
+                            {showResetManualPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                        <PasswordStrengthIndicator
+                          password={resetManualPassword}
+                          showBlockingAlert={hasAttemptedManualReset}
+                        />
+                      </div>
+                    )}
+
+                    <div className="pt-1 flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={handleCloseResetPassword}
+                      >
+                        Annuler
+                      </Button>
+                      <Button
+                        type="submit"
+                        variant="accent"
+                        size="sm"
+                        disabled={isResettingPassword}
+                        className="font-bold cursor-pointer"
+                      >
+                        {isResettingPassword
+                          ? 'Réinitialisation...'
+                          : resetMode === 'generate'
+                            ? 'Générer le mot de passe'
+                            : 'Enregistrer'}
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </div>
             </div>
           </div>
         </ModalPortal>
