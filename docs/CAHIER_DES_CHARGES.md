@@ -34,7 +34,7 @@
 Un cabinet pluridisciplinaire (**Fiscalité**, **Comptabilité**, **Juridique**, **Recherche & Innovation**) est soumis à des échéances légales impératives (liasses fiscales, déclarations CVAE, actes juridiques, clôtures comptables) et à une exigence de traçabilité absolue sur les livrables remis aux clients.
 
 L'outil **`mfisca-task`** (déployé pour le cabinet La Maison de la Fiscalité) répond au besoin de réunir dans un espace unifié et sécurisé :
-- La **planification opérationnelle** des tâches individuelles et collectives (vues Liste, Calendrier, Kanban, Statistiques).
+- La **planification opérationnelle** des tâches individuelles et collectives (vues Liste, Calendrier, Statistiques).
 - Un **circuit formel de revue métier (*Maker-Checker*)** avec verrouillage préventif, comparaison différentielle multi-formats et piste d'audit immuable.
 - La **continuité de travail en mobilité** via une Progressive Web App (PWA) installable et résiliente hors connexion.
 
@@ -114,11 +114,10 @@ Le modèle distingue aujourd'hui deux référentiels complémentaires :
 - **Cycle de vie d'une tâche** :
   - Attributs : `title`, `description`, `dueDate` (`YYYY-MM-DD`), `dueTime` (`HH:mm`), `priority` (`low`, `medium`, `high`, `urgent`), `status` (`todo`, `in_progress`, `waiting`, `completed`), `category`, `creatorId`, `assigneeId`, `tags[]`, `subtasks[]`, `recurrence` (`none`, `daily`, `weekdays`, `weekly`, `monthly`, `yearly`), `reminderMinutesBefore`, `snoozedUntil`, `trackedFiles[]`.
   - Mutation optimiste avec capture d'état préalable et **rollback automatique** en cas d'erreur serveur (`400`, `403`, `409`, `5xx`), accompagné d'une bannière « Réessayer ».
-- **4 Vues d'Organisation** :
+- **3 Vues d'Organisation** :
   1. **Vue Liste Intelligente** : Filtres rapides (`Toutes`, `Aujourd'hui`, `À venir`, `En retard`, `Terminées`, `Urgentes`, par statut), recherche temps réel, groupement dynamique (`Échéance`, `Priorité`, `Catégorie`, `Statut`, `Tag`) et tri multi-critères.
   2. **Vue Calendrier Multi-Échelles** : Affichages **Mois**, **Semaine** et **Jour/Agenda** avec panneau détaillé du jour sélectionné.
-  3. **Vue Kanban** : Colonnes par état d'avancement (`À faire`, `En cours`, `En attente`, `Terminées`) avec glisser-déposer et sélecteur d'onglets sur mobile.
-  4. **Vue Statistiques & KPIs** : Taux de complétion global, répartition par priorité et catégorie, charge de l'équipe et productivité journalière.
+  3. **Vue Statistiques & KPIs** : Taux de complétion global, répartition par priorité et catégorie, charge de l'équipe et productivité journalière.
 - **Gestionnaire Centralisé de Catégories & Étiquettes** : Création, édition, personnalisation de couleurs/icônes et réinitialisation des pôles standards (réservée à l'administrateur).
 
 ### 3.3 Module Plateforme Collaborative & Circuit de Revue Métier (*Maker-Checker*) **[ACTIF / INFRA-REQ]**
@@ -221,7 +220,7 @@ L'identité visuelle de **`mfisca-task`** repose sur la charte du cabinet La Mai
 │  ┌──────────────┐  ┌──────────────────┐  ┌──────────────┐  ┌────────────┐  │
 │  │ Vues Tâches  │  │ Studio Revue     │  │ Console      │  │ Store      │  │
 │  │ Liste/Cal/   │  │ Maker-Checker &  │  │ Admin &      │  │ Offline    │  │
-│  │ Kanban/Stats │  │ Diff / Audit     │  │ Auth         │  │ IndexedDB  │  │
+│  │ Stats        │  │ Diff / Audit     │  │ Auth         │  │ IndexedDB  │  │
 │  └──────┬───────┘  └────────┬─────────┘  └──────┬───────┘  └─────┬──────┘  │
 │         │                   │                   │                │         │
 │         └───────────────────┴─────────┬─────────┴────────────────┘         │

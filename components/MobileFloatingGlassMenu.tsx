@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Calendar as CalendarIcon,
   CheckSquare,
-  LayoutGrid,
   BarChart3,
   Shield,
   Plus,
@@ -170,21 +169,6 @@ export const MobileFloatingGlassMenu: React.FC<MobileFloatingGlassMenuProps> = (
                   <CalendarIcon className="w-4 h-4 stroke-[2.3]" />
                 </span>
                 <span className="whitespace-nowrap font-semibold">Calendrier</span>
-              </motion.button>
-
-              {/* Tableau Kanban */}
-              <motion.button
-                type="button"
-                onClick={() => handleSelectView('kanban')}
-                whileTap={{ scale: 0.96 }}
-                className={`flex items-center gap-3 pl-2 pr-5 py-2 rounded-full backdrop-blur-2xl border shadow-xl text-sm font-semibold transition-all active:scale-95 cursor-pointer ${navPillClass(
-                  currentView === 'kanban'
-                )}`}
-              >
-                <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-xs ${iconBubbleClass(currentView === 'kanban')}`}>
-                  <LayoutGrid className="w-4 h-4 stroke-[2.3]" />
-                </span>
-                <span className="whitespace-nowrap font-semibold">Tableau</span>
               </motion.button>
 
               {/* Statistiques */}

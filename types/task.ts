@@ -86,7 +86,7 @@ export interface TaskNotification {
   snoozedUntil?: string;
 }
 
-export type ViewMode = 'list' | 'calendar' | 'kanban' | 'stats' | 'admin' | 'review';
+export type ViewMode = 'list' | 'calendar' | 'stats' | 'admin' | 'review';
 export type CalendarViewType = 'month' | 'week' | 'day';
 export type FilterType =
   | 'all'

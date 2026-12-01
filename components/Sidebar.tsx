@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Calendar as CalendarIcon,
   CheckSquare,
-  LayoutGrid,
   BarChart3,
   Bell,
   Volume2,
@@ -13,7 +12,6 @@ import {
   Plus,
   Download,
   Clock,
-  Database,
   User as UserIcon,
   FolderPlus,
   Shield,
@@ -24,7 +22,6 @@ import {
   ChevronDown,
   Lock,
   Building,
-  Printer,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -44,17 +41,15 @@ import {
 export interface SidebarProps {
   currentView: ViewMode;
   onViewChange: (view: ViewMode) => void;
-  activeModal?: 'report' | 'categories' | 'm365' | 'ai' | 'export' | 'postgres' | null;
+  activeModal?: 'report' | 'categories' | 'm365' | 'ai' | 'export' | null;
   onOpenNewTaskModal: () => void;
   onOpenAIModal: () => void;
   onOpenExportModal: () => void;
   onOpenNotifications: () => void;
-  onOpenPostgresModal?: () => void;
   onOpenAuthModal?: () => void;
   onSignOut?: () => void;
   onOpenCategoryTagManager?: () => void;
   onOpenM365Modal?: () => void;
-  onOpenReportModal?: () => void;
   currentUser?: User | null;
   unreadNotificationsCount: number;
   activeRemindersCount: number;
@@ -73,12 +68,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenAIModal,
   onOpenExportModal,
   onOpenNotifications,
-  onOpenPostgresModal,
   onOpenAuthModal,
   onSignOut,
   onOpenCategoryTagManager,
   onOpenM365Modal,
-  onOpenReportModal,
   currentUser,
   unreadNotificationsCount,
   soundEnabled,
@@ -228,11 +221,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: pendingTasksCount > 0 ? pendingTasksCount : undefined,
     },
     {
-      id: 'kanban',
-      label: 'Tableau Kanban',
-      icon: <LayoutGrid className="w-4 h-4 shrink-0" />,
-    },
-    {
       id: 'calendar',
       label: 'Calendrier',
       icon: <CalendarIcon className="w-4 h-4 shrink-0" />,
@@ -295,9 +283,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center justify-between w-full min-w-0 gap-2">
             <div className="flex flex-col min-w-0">
               <BrandLogo size="sm" />
-              <span className="text-[10px] font-semibold text-[#486075] dark:text-[#9FB3C8] truncate mt-1 whitespace-nowrap tracking-tight">
-                La Maison de la Fiscalité
-              </span>
             </div>
 
             {/* Discreet Collapse / Pin Toggle Button */}
@@ -517,59 +502,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             )}
 
-            {/* Export iCal */}
+            {/* Exports & Rapports (PDF, .ics, JSON) */}
             <button
               id="open-export-btn"
               type="button"
-              onClick={onOpenExportModal}
-              title={isVisuallyCollapsed ? 'Exporter (.ics)' : undefined}
+              onClick={() => {
+                soundManager.playClickSound();
+                onOpenExportModal();
+              }}
+              title={isVisuallyCollapsed ? 'Exports & Rapports (PDF, .ics, JSON)' : undefined}
               className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer ${
-                activeModal === 'export'
+                activeModal === 'export' || activeModal === 'report'
                   ? 'bg-[#004266] text-white dark:bg-[#103049] border border-[#004266] dark:border-[#3895C9]/50 font-bold shadow-sm'
                   : 'text-[#486075] dark:text-slate-300 hover:text-[#0B1F30] dark:hover:text-white hover:bg-[#EDF2F7] dark:hover:bg-[#103049]/60 border border-transparent'
               } ${isVisuallyCollapsed ? 'justify-center px-2' : ''}`}
             >
               <Download className={`w-4 h-4 shrink-0 transition-colors ${
-                activeModal === 'export' ? 'text-[#F77F00]' : 'text-[#486075] dark:text-slate-400 group-hover:text-[#004266] dark:group-hover:text-[#7CC4EB]'
+                activeModal === 'export' || activeModal === 'report'
+                  ? 'text-[#F77F00]'
+                  : 'text-[#486075] dark:text-slate-400 group-hover:text-[#004266] dark:group-hover:text-[#7CC4EB]'
               }`} />
-              {!isVisuallyCollapsed && <span className="truncate flex-1 text-left whitespace-nowrap animate-in fade-in duration-200">Exporter (.ics)</span>}
+              {!isVisuallyCollapsed && (
+                <span className="truncate flex-1 text-left whitespace-nowrap animate-in fade-in duration-200">
+                  Exports &amp; Rapports
+                </span>
+              )}
             </button>
-
-            {/* Executive Report & PDF Button */}
-            {onOpenReportModal && (
-              <button
-                id="open-report-sidebar-btn"
-                type="button"
-                onClick={() => {
-                  soundManager.playClickSound();
-                  onOpenReportModal();
-                }}
-                title={isVisuallyCollapsed ? 'Rapport & Synthèse Comité (PDF)' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer ${
-                  activeModal === 'report'
-                    ? 'bg-[#004266] text-white dark:bg-[#103049] border border-[#004266] dark:border-[#3895C9]/50 font-bold shadow-sm'
-                    : 'text-[#004266] dark:text-[#7CC4EB] hover:bg-[#004266]/8 dark:hover:bg-[#103049]/60 border border-transparent'
-                } ${isVisuallyCollapsed ? 'justify-center px-2' : ''}`}
-              >
-                <Printer className={`w-4 h-4 shrink-0 transition-colors ${
-                  activeModal === 'report' ? 'text-[#F77F00]' : 'text-[#004266] dark:text-[#3895C9]'
-                }`} />
-                {!isVisuallyCollapsed && (
-                  <>
-                    <span className="truncate flex-1 text-left whitespace-nowrap animate-in fade-in duration-200">
-                      Rapport &amp; Synthèse
-                    </span>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded shrink-0 border transition-colors ${
-                      activeModal === 'report'
-                        ? 'bg-[#F77F00] text-white border-[#F77F00] font-black'
-                        : 'bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] border-[#004266]/25 dark:border-[#3895C9]/40'
-                    }`}>
-                      PDF
-                    </span>
-                  </>
-                )}
-              </button>
-            )}
 
             {/* Microsoft 365 Hub */}
             {onOpenM365Modal && (
@@ -602,40 +560,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             )}
 
-            {/* Sound Toggle */}
-            <button
-              id="toggle-sound-btn"
-              type="button"
-              onClick={() => {
-                onToggleSound();
-                soundManager.playClickSound();
-              }}
-              title={isVisuallyCollapsed ? (soundEnabled ? 'Alertes sonores activées' : 'Alertes sonores coupées') : undefined}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-[#486075] dark:text-slate-300 hover:text-[#0B1F30] dark:hover:text-white hover:bg-[#EDF2F7] dark:hover:bg-[#103049]/60 transition-colors group cursor-pointer ${
-                isVisuallyCollapsed ? 'justify-center px-2' : ''
-              }`}
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#004266] dark:text-[#3895C9] shrink-0" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-slate-400 shrink-0" />
-              )}
-              {!isVisuallyCollapsed && (
-                <>
-                  <span className="truncate flex-1 text-left whitespace-nowrap animate-in fade-in duration-200">Alertes sonores</span>
-                  <span
-                    className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full whitespace-nowrap animate-in fade-in duration-200 ${
-                      soundEnabled
-                        ? 'bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] border border-[#004266]/25 dark:border-[#3895C9]/40'
-                        : 'bg-[#EDF2F7] dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {soundEnabled ? 'Activé' : 'Coupé'}
-                  </span>
-                </>
-              )}
-            </button>
-
             {/* PWA Install Button */}
             {isCompatible && !isInstalled && (
               <button
@@ -652,7 +576,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     window.dispatchEvent(new CustomEvent('planit:pwa-manual-install'));
                   }
                 }}
-                title={isVisuallyCollapsed ? "Installer l'application La Maison de la Fiscalité" : undefined}
+                title={isVisuallyCollapsed ? "Installer l'application mfisca-task" : undefined}
                 className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-[#C26200] dark:text-[#FFB35C] bg-[#F77F00]/10 hover:bg-[#F77F00]/20 border border-[#F77F00]/35 transition-colors group cursor-pointer ${
                   isVisuallyCollapsed ? 'justify-center px-2' : ''
                 }`}
@@ -666,25 +590,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                   </>
                 )}
-              </button>
-            )}
-
-            {/* Cloud Save & Sync for Admin */}
-            {onOpenPostgresModal && currentUser?.role === 'admin' && (
-              <button
-                type="button"
-                onClick={onOpenPostgresModal}
-                title={isVisuallyCollapsed ? 'Sauvegarde & Synchro' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer ${
-                  activeModal === 'postgres'
-                    ? 'bg-[#004266] text-white dark:bg-[#103049] border border-[#004266] dark:border-[#3895C9]/50 font-bold shadow-sm'
-                    : 'text-[#004266] dark:text-[#7CC4EB] hover:bg-[#EDF2F7] dark:hover:bg-[#103049]/60 border border-[#D8E2EC] dark:border-[#3895C9]/20'
-                } ${isVisuallyCollapsed ? 'justify-center px-2' : ''}`}
-              >
-                <Database className={`w-4 h-4 shrink-0 transition-colors ${
-                  activeModal === 'postgres' ? 'text-[#F77F00]' : 'text-[#004266] dark:text-[#3895C9]'
-                }`} />
-                {!isVisuallyCollapsed && <span className="truncate flex-1 text-left whitespace-nowrap animate-in fade-in duration-200">Sauvegarde &amp; Synchro</span>}
               </button>
             )}
           </div>
@@ -872,6 +777,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }`}
                     >
                       {isDark ? 'Sombre' : 'Clair'}
+                    </span>
+                  </button>
+
+                  {/* Quick Sound Alerts Toggle */}
+                  <button
+                    id="toggle-sound-btn"
+                    type="button"
+                    onClick={() => {
+                      onToggleSound();
+                      soundManager.playClickSound();
+                    }}
+                    aria-label={soundEnabled ? 'Couper les alertes sonores' : 'Activer les alertes sonores'}
+                    className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] text-[#0B1F30] dark:text-slate-200 font-semibold transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      {soundEnabled ? (
+                        <Volume2 className="w-3.5 h-3.5 text-[#004266] dark:text-[#3895C9]" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                      )}
+                      <span>Alertes sonores</span>
+                    </span>
+                    <span
+                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap ${
+                        soundEnabled
+                          ? 'bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] border border-[#004266]/25 dark:border-[#3895C9]/40'
+                          : 'bg-[#EDF2F7] dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {soundEnabled ? 'Activé' : 'Coupé'}
                     </span>
                   </button>
 

@@ -120,10 +120,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
             <div>
               <h2 id="export-modal-title" className="text-base font-bold text-[#0B1F30] dark:text-white">
-                Synchronisation &amp; Sauvegarde
+                Exports &amp; Rapports
               </h2>
               <p className="text-xs text-[#486075] dark:text-slate-300">
-                Export iCal et gestion des données
+                Rapports PDF, agenda (.ics) et sauvegarde JSON
               </p>
             </div>
           </div>

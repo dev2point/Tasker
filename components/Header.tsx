@@ -4,7 +4,6 @@ import React, { useEffect, useState, useRef } from 'react';
 import {
   Calendar as CalendarIcon,
   CheckSquare,
-  LayoutGrid,
   BarChart3,
   Bell,
   Volume2,
@@ -13,7 +12,6 @@ import {
   Plus,
   Download,
   Clock,
-  Database,
   User as UserIcon,
   Lock,
   SlidersHorizontal,
@@ -24,7 +22,6 @@ import {
   GitPullRequest,
   LogOut,
   Building,
-  Printer,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -32,7 +29,6 @@ import { ViewMode } from '@/types/task';
 import { User } from '@/types/user';
 import { soundManager } from '@/lib/sound';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { DottedGlowBackground } from '@/components/ui/dotted-glow-background';
 import { MobileFloatingGlassMenu } from '@/components/MobileFloatingGlassMenu';
 import { BrandLogo } from '@/components/BrandLogo';
@@ -45,12 +41,10 @@ interface HeaderProps {
   onOpenAIModal: () => void;
   onOpenExportModal: () => void;
   onOpenNotifications: () => void;
-  onOpenPostgresModal?: () => void;
   onOpenAuthModal?: () => void;
   onSignOut?: () => void;
   onOpenCategoryTagManager?: () => void;
   onOpenM365Modal?: () => void;
-  onOpenReportModal?: () => void;
   currentUser?: User | null;
   unreadNotificationsCount: number;
   activeRemindersCount: number;
@@ -66,12 +60,10 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAIModal,
   onOpenExportModal,
   onOpenNotifications,
-  onOpenPostgresModal,
   onOpenAuthModal,
   onSignOut,
   onOpenCategoryTagManager,
   onOpenM365Modal,
-  onOpenReportModal,
   currentUser,
   unreadNotificationsCount,
   soundEnabled,
@@ -140,12 +132,6 @@ export const Header: React.FC<HeaderProps> = ({
       shortLabel: 'Tâches',
       icon: <CheckSquare className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />,
       badge: pendingTasksCount > 0 ? pendingTasksCount : undefined,
-    },
-    {
-      id: 'kanban',
-      label: 'Tableau',
-      shortLabel: 'Tableau',
-      icon: <LayoutGrid className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />,
     },
     {
       id: 'calendar',
@@ -322,26 +308,6 @@ export const Header: React.FC<HeaderProps> = ({
                       Outils &amp; Préférences
                     </div>
                     <div className="py-1 space-y-1 text-xs">
-                      <button
-                        id="toggle-sound-btn"
-                        type="button"
-                        onClick={() => {
-                          onToggleSound();
-                          soundManager.playClickSound();
-                        }}
-                        className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] transition-colors font-semibold cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2">
-                          <span className="w-6 h-6 rounded-lg bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] flex items-center justify-center">
-                            {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                          </span>
-                          <span>Sons &amp; Alertes</span>
-                        </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-[#EDF2F7] dark:bg-[#061826] text-[#004266] dark:text-[#7CC4EB]">
-                          {soundEnabled ? 'Activé' : 'Coupé'}
-                        </span>
-                      </button>
-
                       {onOpenCategoryTagManager && (
                         <button
                           id="open-categories-modal-btn"
@@ -366,35 +332,18 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsDesktopToolsOpen(false);
                           onOpenExportModal();
                         }}
-                        className="w-full flex items-center gap-2 p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] transition-colors font-semibold cursor-pointer"
+                        className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] transition-colors font-semibold cursor-pointer"
                       >
-                        <span className="w-6 h-6 rounded-lg bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] flex items-center justify-center">
-                          <Download className="w-3.5 h-3.5" />
+                        <span className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-lg bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] flex items-center justify-center">
+                            <Download className="w-3.5 h-3.5" />
+                          </span>
+                          <span>Exports &amp; Rapports</span>
                         </span>
-                        <span>Exporter l&apos;agenda (.ics)</span>
+                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB]">
+                          PDF • .ICS
+                        </span>
                       </button>
-
-                      {onOpenReportModal && (
-                        <button
-                          id="open-report-btn"
-                          type="button"
-                          onClick={() => {
-                            setIsDesktopToolsOpen(false);
-                            onOpenReportModal();
-                          }}
-                          className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] transition-colors font-semibold cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-lg bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] flex items-center justify-center">
-                              <Printer className="w-3.5 h-3.5" />
-                            </span>
-                            <span>Rapport &amp; Synthèse Comité</span>
-                          </span>
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB]">
-                            PDF
-                          </span>
-                        </button>
-                      )}
 
                       {onOpenM365Modal && (
                         <button
@@ -415,22 +364,6 @@ export const Header: React.FC<HeaderProps> = ({
                           <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-50 dark:bg-sky-900/60 text-[#004266] dark:text-sky-200">
                             M365
                           </span>
-                        </button>
-                      )}
-
-                      {onOpenPostgresModal && currentUser?.role === 'admin' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsDesktopToolsOpen(false);
-                            onOpenPostgresModal();
-                          }}
-                          className="w-full flex items-center gap-2 p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] transition-colors font-semibold cursor-pointer"
-                        >
-                          <span className="w-6 h-6 rounded-lg bg-sky-50 dark:bg-sky-900/60 text-[#004266] dark:text-sky-300 flex items-center justify-center">
-                            <Database className="w-3.5 h-3.5" />
-                          </span>
-                          <span>Sauvegarde &amp; Synchro</span>
                         </button>
                       )}
 
@@ -553,6 +486,34 @@ export const Header: React.FC<HeaderProps> = ({
                         >
                           <UserIcon className="w-3.5 h-3.5 text-[#004266] dark:text-[#3895C9]" />
                           <span>Gérer le profil</span>
+                        </button>
+
+                        <button
+                          id="header-toggle-sound-btn"
+                          type="button"
+                          onClick={() => {
+                            onToggleSound();
+                            soundManager.playClickSound();
+                          }}
+                          className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] font-semibold transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2">
+                            {soundEnabled ? (
+                              <Volume2 className="w-3.5 h-3.5 text-[#004266] dark:text-[#3895C9]" />
+                            ) : (
+                              <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                            )}
+                            <span>Alertes sonores</span>
+                          </span>
+                          <span
+                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap ${
+                              soundEnabled
+                                ? 'bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] border border-[#004266]/25 dark:border-[#3895C9]/40'
+                                : 'bg-[#EDF2F7] dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {soundEnabled ? 'Activé' : 'Coupé'}
+                          </span>
                         </button>
 
                         <button
@@ -701,7 +662,7 @@ export const Header: React.FC<HeaderProps> = ({
                           </button>
                         )}
 
-                        {/* Export iCal */}
+                        {/* Exports & Rapports (PDF, .ics, JSON) */}
                         <button
                           type="button"
                           onClick={() => {
@@ -714,34 +675,12 @@ export const Header: React.FC<HeaderProps> = ({
                             <span className="w-7 h-7 rounded-lg bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] flex items-center justify-center">
                               <Download className="w-3.5 h-3.5" />
                             </span>
-                            <span>Export iCal (.ics)</span>
+                            <span>Exports &amp; Rapports</span>
                           </span>
-                          <Badge variant="outline" className="text-[9px]">
-                            Agenda
-                          </Badge>
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB]">
+                            PDF • .ICS
+                          </span>
                         </button>
-
-                        {/* Executive Report PDF */}
-                        {onOpenReportModal && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsMobileMenuOpen(false);
-                              onOpenReportModal();
-                            }}
-                            className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] transition-colors text-xs font-semibold text-[#004266] dark:text-[#7CC4EB] cursor-pointer"
-                          >
-                            <span className="flex items-center gap-2.5">
-                              <span className="w-7 h-7 rounded-lg bg-[#004266]/10 dark:bg-[#3895C9]/20 flex items-center justify-center">
-                                <Printer className="w-3.5 h-3.5" />
-                              </span>
-                              <span>Rapport &amp; Synthèse Comité</span>
-                            </span>
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB]">
-                              PDF
-                            </span>
-                          </button>
-                        )}
 
                         {/* Microsoft 365 Hub */}
                         {onOpenM365Modal && (

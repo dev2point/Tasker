@@ -5,7 +5,6 @@ import { Header } from '@/components/Header';
 import { Sidebar } from '@/components/Sidebar';
 import { ListView } from '@/components/ListView';
 import { CalendarView } from '@/components/CalendarView';
-import { KanbanView } from '@/components/KanbanView';
 import { StatsView } from '@/components/StatsView';
 import { TaskModal } from '@/components/TaskModal';
 import { ActiveReminderModal } from '@/components/ActiveReminderModal';
@@ -13,7 +12,6 @@ import { NotificationDropdown } from '@/components/NotificationDropdown';
 import { AIAssistantModal } from '@/components/AIAssistantModal';
 import { ExportModal } from '@/components/ExportModal';
 import { OverdueReminderBanner } from '@/components/OverdueReminderBanner';
-import { PostgresTeamModal } from '@/components/PostgresTeamModal';
 import { AdminView } from '@/components/AdminView';
 import { CollaborativeReviewPlatform } from '@/components/review/CollaborativeReviewPlatform';
 import { AuthModal } from '@/components/AuthModal';
@@ -133,7 +131,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
   const [isAIModalOpen, setIsAIModalOpen] = useState<boolean>(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
   const [isM365ModalOpen, setIsM365ModalOpen] = useState<boolean>(false);
-  const [isPostgresModalOpen, setIsPostgresModalOpen] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [isCategoryTagModalOpen, setIsCategoryTagModalOpen] = useState<boolean>(false);
   const [categoryTagModalInitialTab, setCategoryTagModalInitialTab] = useState<'categories' | 'tags'>('categories');
@@ -252,7 +249,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
     setIsAIModalOpen(false);
     setIsExportModalOpen(false);
     setIsM365ModalOpen(false);
-    setIsPostgresModalOpen(false);
     setIsAuthModalOpen(false);
     setIsCategoryTagModalOpen(false);
     setIsReportModalOpen(false);
@@ -796,7 +792,7 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
     }
   };
 
-  // Unified Task Status Transition Handler (List, Kanban, TaskModal, Checkbox)
+  // Unified Task Status Transition Handler (List, TaskModal, Checkbox)
   const handleUpdateTaskStatus = (taskId: string, newStatus: TaskStatus) => {
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
@@ -1235,8 +1231,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
     ? 'ai'
     : isExportModalOpen
     ? 'export'
-    : isPostgresModalOpen
-    ? 'postgres'
     : null;
 
   return (
@@ -1278,13 +1272,9 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
         onOpenExportModal={() => setIsExportModalOpen(true)}
         onOpenM365Modal={() => setIsM365ModalOpen(true)}
         onOpenNotifications={() => setIsNotificationsOpen((prev) => !prev)}
-        onOpenPostgresModal={
-          currentUser?.role === 'admin' ? () => setIsPostgresModalOpen(true) : undefined
-        }
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onSignOut={handleSignOut}
         onOpenCategoryTagManager={() => handleOpenCategoryTagManager('categories')}
-        onOpenReportModal={() => handleOpenReportModal('executive_board')}
         currentUser={currentUser}
         unreadNotificationsCount={unreadNotificationsCount}
         activeRemindersCount={activeRemindersCount}
@@ -1310,13 +1300,9 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
         onOpenExportModal={() => setIsExportModalOpen(true)}
         onOpenM365Modal={() => setIsM365ModalOpen(true)}
         onOpenNotifications={() => setIsNotificationsOpen((prev) => !prev)}
-        onOpenPostgresModal={
-          currentUser?.role === 'admin' ? () => setIsPostgresModalOpen(true) : undefined
-        }
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onSignOut={handleSignOut}
         onOpenCategoryTagManager={() => handleOpenCategoryTagManager('categories')}
-        onOpenReportModal={() => handleOpenReportModal('executive_board')}
         currentUser={currentUser}
         unreadNotificationsCount={unreadNotificationsCount}
         activeRemindersCount={activeRemindersCount}
@@ -1407,16 +1393,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
               categories={categories}
               onOpenTaskModal={handleOpenTaskModal}
               onToggleComplete={handleToggleComplete}
-            />
-          )}
-
-          {effectiveView === 'kanban' && (
-            <KanbanView
-              tasks={visibleTasks}
-              categories={categories}
-              currentUser={currentUser}
-              onOpenTaskModal={handleOpenTaskModal}
-              onUpdateTaskStatus={handleUpdateTaskStatus}
             />
           )}
 
@@ -1528,18 +1504,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
           tasks={tasks}
           isSidebarCollapsed={isSidebarCollapsed}
         />
-
-        {isPostgresModalOpen && currentUser?.role === 'admin' && (
-          <PostgresTeamModal
-            isOpen={isPostgresModalOpen}
-            onClose={() => setIsPostgresModalOpen(false)}
-            currentUser={currentUser}
-            onSelectUser={(u) => setSelectedFallbackUser(u)}
-            tasks={tasks}
-            onTasksSynced={(synced) => saveTasks(synced)}
-            isSidebarCollapsed={isSidebarCollapsed}
-          />
-        )}
 
         <AuthModal
           isOpen={isAuthModalOpen}
