@@ -9,8 +9,6 @@ import {
   X,
   CheckCircle2,
   AlertCircle,
-  Building,
-  FileSpreadsheet,
   FileText,
   Printer,
 } from 'lucide-react';
@@ -26,7 +24,6 @@ interface ExportModalProps {
   onClose: () => void;
   tasks: Task[];
   onImportTasks: (tasks: Task[]) => void;
-  onOpenM365Modal?: () => void;
   onOpenReportModal?: () => void;
   isSidebarCollapsed?: boolean;
 }
@@ -36,7 +33,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onClose,
   tasks,
   onImportTasks,
-  onOpenM365Modal,
   onOpenReportModal,
   isSidebarCollapsed = false,
 }) => {
@@ -183,38 +179,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Ouvrir le Générateur de Rapports PDF</span>
-              </Button>
-            </div>
-          )}
-
-          {/* 0b. Microsoft 365 Ecosystem */}
-          {onOpenM365Modal && (
-            <div className="p-4 rounded-2xl border border-[#D8E2EC] dark:border-[#94B8D6]/20 bg-[#F4F7FA] dark:bg-[#061826]/55 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-6 h-6 rounded-lg bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] flex items-center justify-center border border-[#004266]/20 dark:border-[#3895C9]/35 shrink-0">
-                    <Building className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="font-bold text-[#0B1F30] dark:text-white truncate">Écosystème Microsoft 365</span>
-                </div>
-                <Badge variant="default" className="text-[9px] font-bold shrink-0">
-                  Excel • Word • Outlook
-                </Badge>
-              </div>
-              <p className="text-[#486075] dark:text-slate-300 leading-relaxed text-[11px]">
-                Générez des classeurs Excel formatés (.xlsx), des rapports Word officiels (.docx) et synchronisez avec Outlook &amp; OneDrive.
-              </p>
-              <Button
-                variant="default"
-                onClick={() => {
-                  onClose();
-                  onOpenM365Modal();
-                }}
-                size="sm"
-                className="w-full font-bold gap-2 shadow-sm cursor-pointer h-8 text-xs"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>Ouvrir le Centre Microsoft 365</span>
               </Button>
             </div>
           )}

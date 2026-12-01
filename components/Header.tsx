@@ -21,7 +21,6 @@ import {
   Shield,
   GitPullRequest,
   LogOut,
-  Building,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -44,7 +43,6 @@ interface HeaderProps {
   onOpenAuthModal?: () => void;
   onSignOut?: () => void;
   onOpenCategoryTagManager?: () => void;
-  onOpenM365Modal?: () => void;
   currentUser?: User | null;
   unreadNotificationsCount: number;
   activeRemindersCount: number;
@@ -63,7 +61,6 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAuthModal,
   onSignOut,
   onOpenCategoryTagManager,
-  onOpenM365Modal,
   currentUser,
   unreadNotificationsCount,
   soundEnabled,
@@ -344,28 +341,6 @@ export const Header: React.FC<HeaderProps> = ({
                           PDF • .ICS
                         </span>
                       </button>
-
-                      {onOpenM365Modal && (
-                        <button
-                          id="open-m365-btn"
-                          type="button"
-                          onClick={() => {
-                            setIsDesktopToolsOpen(false);
-                            onOpenM365Modal();
-                          }}
-                          className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] transition-colors font-semibold cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-lg bg-sky-50 dark:bg-sky-900/60 text-[#004266] dark:text-sky-300 flex items-center justify-center">
-                              <Building className="w-3.5 h-3.5" />
-                            </span>
-                            <span>Microsoft 365</span>
-                          </span>
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-50 dark:bg-sky-900/60 text-[#004266] dark:text-sky-200">
-                            M365
-                          </span>
-                        </button>
-                      )}
 
                       {currentUser?.role === 'admin' && (
                         <button
@@ -681,28 +656,6 @@ export const Header: React.FC<HeaderProps> = ({
                             PDF • .ICS
                           </span>
                         </button>
-
-                        {/* Microsoft 365 Hub */}
-                        {onOpenM365Modal && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsMobileMenuOpen(false);
-                              onOpenM365Modal();
-                            }}
-                            className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[#EDF2F7] dark:hover:bg-[#103049] transition-colors text-xs font-semibold cursor-pointer"
-                          >
-                            <span className="flex items-center gap-2.5">
-                              <span className="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-900/60 text-[#004266] dark:text-sky-300 flex items-center justify-center">
-                                <Building className="w-3.5 h-3.5" />
-                              </span>
-                              <span>Microsoft 365</span>
-                            </span>
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-900/60 text-[#004266] dark:text-sky-200">
-                              M365
-                            </span>
-                          </button>
-                        )}
 
                         {/* Dedicated Admin Interface Option */}
                         {currentUser?.role === 'admin' && (

@@ -157,10 +157,7 @@ Exécuté exclusivement côté serveur via `@google/genai` (modèle configuré `
 2. **`breakdown_subtasks`** : Découpage d'une tâche existante en 3 à 5 sous-tâches chronologiques et actionnables.
 3. **`daily_planner_advice`** : Analyse de la charge du jour retournant un résumé, l'ordre recommandé des identifiants de tâches, des conseils méthodologiques et une citation de concentration.
 
-### 3.5 Module Intégrations Microsoft 365 & Exports **[ACTIF / INFRA-REQ]**
-- **Suite Microsoft 365 (`Microsoft365Modal`)** :
-  - **Génération native Office sans compte requis [ACTIF]** : Export de tableaux de suivi Excel `.xlsx` (`exceljs`) et de dossiers Word `.docx` (`docx`).
-  - **Connecteur Microsoft Graph / Entra ID (`@azure/msal-browser`) [INFRA-REQ]** : Authentification OAuth2 côté client (`User.Read`, `Calendars.ReadWrite`, `Files.ReadWrite`, `Tasks.ReadWrite`), lecture du profil, synchronisation des échéances vers **Outlook Calendar** et dépôt de documents vers **OneDrive**.
+### 3.5 Module Exports & Rapports Exécutifs **[ACTIF]**
 - **Centre d'Export & Rapports Exécutifs (`ExportModal`, `ExecutiveReportModal`) [ACTIF]** :
   - Exports **iCalendar (`.ics`)**, sauvegarde/import **JSON** et **CSV**.
   - **Rapport Exécutif consolidé** filtrable par pôle et période (30 jours, mois, trimestre, année) : synthèse des KPIs, matrice des risques, dossiers bloqués et export en **Impression PDF A4 (`@media print`)**, **PDF Serveur généré via `pdf-lib` (`POST /api/reports/pdf`)**, **HTML autonome** ou **Markdown**.
@@ -225,17 +222,15 @@ L'identité visuelle de **`mfisca-task`** repose sur la charte du cabinet La Mai
 │         │                   │                   │                │         │
 │         └───────────────────┴─────────┬─────────┴────────────────┘         │
 │                                       │ HTTPS + Cookies Partitionnés /     │
-│  ┌──────────────────────┐             │ Bearer + Service Worker Web Push   │
-│  │ MSAL Browser (M365)  │             │                                    │
-│  └──────────┬───────────┘             ▼                                    │
-└─────────────┼─────────────────────────┼────────────────────────────────────┘
-              │ OAuth2 / Graph API      │
-              ▼                         ▼
-┌──────────────────────┐  ┌──────────────────────────────────────────────────┐
-│   Microsoft 365      │  │          COUCHE SERVEUR API (Next.js App Router) │
-│ Outlook / OneDrive / │  │ ┌────────────┐ ┌──────────────┐ ┌──────────────┐ │
-│ To Do                │  │ │ BetterAuth │ │ Contrôle RBAC│ │ Rate Limiter │ │
-└──────────────────────┘  │ │ & Sessions │ │ & Validation │ │ & Sécurité   │ │
+│                                       │ Bearer + Service Worker Web Push   │
+│                                       ▼                                    │
+└───────────────────────────────────────┼────────────────────────────────────┘
+                                        ▼
+                          ┌──────────────────────────────────────────────────┐
+                          │          COUCHE SERVEUR API (Next.js App Router) │
+                          │ ┌────────────┐ ┌──────────────┐ ┌──────────────┐ │
+                          │ │ BetterAuth │ │ Contrôle RBAC│ │ Rate Limiter │ │
+                          │ │ & Sessions │ │ & Validation │ │ & Sécurité   │ │
                           │ └─────┬──────┘ └──────┬───────┘ └──────┬───────┘ │
                           │       └───────────────┴────────────────┘         │
                           │                       │                          │
@@ -367,7 +362,6 @@ La base PostgreSQL regroupe **14 tables** versionnées par 5 migrations Drizzle 
   - *Stockage Objet (optionnel)* : `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`.
   - *Temps Réel distribué (optionnel)* : `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`.
   - *Web Push (optionnel)* : `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, `WEB_PUSH_VAPID_SUBJECT`.
-  - *Microsoft 365 (optionnel)* : `NEXT_PUBLIC_AZURE_CLIENT_ID`, `NEXT_PUBLIC_AZURE_TENANT_ID`.
 
 ### 9.2 Observabilité & Surveillance d'État
 - Endpoint `GET /api/health` (non mis en cache, `Cache-Control: no-store`) :

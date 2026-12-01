@@ -21,7 +21,6 @@ import {
   LogOut,
   ChevronDown,
   Lock,
-  Building,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -41,7 +40,7 @@ import {
 export interface SidebarProps {
   currentView: ViewMode;
   onViewChange: (view: ViewMode) => void;
-  activeModal?: 'report' | 'categories' | 'm365' | 'ai' | 'export' | null;
+  activeModal?: 'report' | 'categories' | 'ai' | 'export' | null;
   onOpenNewTaskModal: () => void;
   onOpenAIModal: () => void;
   onOpenExportModal: () => void;
@@ -49,7 +48,6 @@ export interface SidebarProps {
   onOpenAuthModal?: () => void;
   onSignOut?: () => void;
   onOpenCategoryTagManager?: () => void;
-  onOpenM365Modal?: () => void;
   currentUser?: User | null;
   unreadNotificationsCount: number;
   activeRemindersCount: number;
@@ -71,7 +69,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenAuthModal,
   onSignOut,
   onOpenCategoryTagManager,
-  onOpenM365Modal,
   currentUser,
   unreadNotificationsCount,
   soundEnabled,
@@ -528,37 +525,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               )}
             </button>
-
-            {/* Microsoft 365 Hub */}
-            {onOpenM365Modal && (
-              <button
-                id="open-m365-sidebar-btn"
-                type="button"
-                onClick={onOpenM365Modal}
-                title={isVisuallyCollapsed ? 'Microsoft 365 (Office, Outlook)' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer ${
-                  activeModal === 'm365'
-                    ? 'bg-[#004266] text-white dark:bg-[#103049] border border-[#004266] dark:border-[#3895C9]/50 font-bold shadow-sm'
-                    : 'text-[#486075] dark:text-slate-300 hover:text-[#004266] dark:hover:text-white hover:bg-[#EDF2F7] dark:hover:bg-[#103049]/60 border border-transparent'
-                } ${isVisuallyCollapsed ? 'justify-center px-2' : ''}`}
-              >
-                <Building className={`w-4 h-4 shrink-0 transition-colors ${
-                  activeModal === 'm365' ? 'text-[#F77F00]' : 'text-[#004266] dark:text-[#3895C9]'
-                }`} />
-                {!isVisuallyCollapsed && (
-                  <>
-                    <span className="truncate flex-1 text-left whitespace-nowrap animate-in fade-in duration-200">Microsoft 365</span>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded shrink-0 border transition-colors ${
-                      activeModal === 'm365'
-                        ? 'bg-[#F77F00] text-white border-[#F77F00] font-black'
-                        : 'bg-sky-50 dark:bg-sky-900/50 text-[#004266] dark:text-sky-200 border-sky-200 dark:border-sky-500/40'
-                    }`}>
-                      M365
-                    </span>
-                  </>
-                )}
-              </button>
-            )}
 
             {/* PWA Install Button */}
             {isCompatible && !isInstalled && (

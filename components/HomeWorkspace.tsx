@@ -18,7 +18,6 @@ import { AuthModal } from '@/components/AuthModal';
 import { AuthGate } from '@/components/AuthGate';
 import { AuthTransitionCurtain } from '@/components/AuthTransitionCurtain';
 import { CategoryTagManagerModal } from '@/components/CategoryTagManagerModal';
-import { Microsoft365Modal } from '@/components/Microsoft365Modal';
 import { ExecutiveReportModal } from '@/components/ExecutiveReportModal';
 import { getStoredDossiers } from '@/lib/review-service';
 import { ReviewDossier, Department } from '@/types/review';
@@ -130,7 +129,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
   const [isNotificationsOpen, setIsNotificationsOpen] = useState<boolean>(false);
   const [isAIModalOpen, setIsAIModalOpen] = useState<boolean>(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
-  const [isM365ModalOpen, setIsM365ModalOpen] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [isCategoryTagModalOpen, setIsCategoryTagModalOpen] = useState<boolean>(false);
   const [categoryTagModalInitialTab, setCategoryTagModalInitialTab] = useState<'categories' | 'tags'>('categories');
@@ -248,7 +246,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
     setActiveReminderTask(null);
     setIsAIModalOpen(false);
     setIsExportModalOpen(false);
-    setIsM365ModalOpen(false);
     setIsAuthModalOpen(false);
     setIsCategoryTagModalOpen(false);
     setIsReportModalOpen(false);
@@ -1225,8 +1222,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
     ? 'report'
     : isCategoryTagModalOpen
     ? 'categories'
-    : isM365ModalOpen
-    ? 'm365'
     : isAIModalOpen
     ? 'ai'
     : isExportModalOpen
@@ -1270,7 +1265,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
           }
         }}
         onOpenExportModal={() => setIsExportModalOpen(true)}
-        onOpenM365Modal={() => setIsM365ModalOpen(true)}
         onOpenNotifications={() => setIsNotificationsOpen((prev) => !prev)}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onSignOut={handleSignOut}
@@ -1298,7 +1292,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
           }
         }}
         onOpenExportModal={() => setIsExportModalOpen(true)}
-        onOpenM365Modal={() => setIsM365ModalOpen(true)}
         onOpenNotifications={() => setIsNotificationsOpen((prev) => !prev)}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onSignOut={handleSignOut}
@@ -1485,7 +1478,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
           isOpen={isExportModalOpen}
           onClose={() => setIsExportModalOpen(false)}
           tasks={tasks}
-          onOpenM365Modal={() => setIsM365ModalOpen(true)}
           onOpenReportModal={() => handleOpenReportModal('executive_board')}
           onImportTasks={(imported) => {
             saveTasks(imported);
@@ -1495,13 +1487,6 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
               body: JSON.stringify(imported),
             }).catch(console.error);
           }}
-          isSidebarCollapsed={isSidebarCollapsed}
-        />
-
-        <Microsoft365Modal
-          isOpen={isM365ModalOpen}
-          onClose={() => setIsM365ModalOpen(false)}
-          tasks={tasks}
           isSidebarCollapsed={isSidebarCollapsed}
         />
 
