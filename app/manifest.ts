@@ -3,10 +3,10 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'La Maison de la Fiscalité — Tâches & Revue Métier',
-    short_name: 'LMF Fiscalité',
+    name: 'mfisca-task — Tâches & Revue Métier',
+    short_name: 'mfisca-task',
     description:
-      'Plateforme de pilotage des tâches, échéances fiscales et revue métier de La Maison de la Fiscalité.',
+      'Plateforme mfisca-task de pilotage des tâches, échéances fiscales et revue métier de La Maison de la Fiscalité.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

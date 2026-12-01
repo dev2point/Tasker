@@ -19,14 +19,14 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'La Maison de la Fiscalité — Gestion, Calendrier & Revue Métier',
+  title: 'mfisca-task — Gestion, Calendrier & Revue Métier',
   description:
-    'Espace collaboratif de La Maison de la Fiscalité : pilotage des tâches, calendrier des échéances fiscales et plateforme de revue métier.',
-  applicationName: 'La Maison de la Fiscalité',
+    'Espace collaboratif mfisca-task pour La Maison de la Fiscalité : pilotage des tâches, calendrier des échéances fiscales et plateforme de revue métier.',
+  applicationName: 'mfisca-task',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'La Maison de la Fiscalité',
+    title: 'mfisca-task',
   },
   formatDetection: {
     telephone: false,
@@ -41,16 +41,16 @@ export const metadata: Metadata = {
   },
   manifest: '/manifest.webmanifest',
   openGraph: {
-    title: 'La Maison de la Fiscalité — Gestion, Calendrier & Revue Métier',
+    title: 'mfisca-task — Gestion, Calendrier & Revue Métier',
     description:
-      'Espace collaboratif de La Maison de la Fiscalité : pilotage des tâches, calendrier des échéances et revue métier.',
+      'Espace collaboratif mfisca-task pour La Maison de la Fiscalité : pilotage des tâches, calendrier des échéances et revue métier.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'La Maison de la Fiscalité — Gestion, Calendrier & Revue Métier',
+    title: 'mfisca-task — Gestion, Calendrier & Revue Métier',
     description:
-      'Espace collaboratif de La Maison de la Fiscalité : tâches, échéances fiscales et revue métier.',
+      'Espace collaboratif mfisca-task pour La Maison de la Fiscalité : tâches, échéances fiscales et revue métier.',
   },
 };
 
