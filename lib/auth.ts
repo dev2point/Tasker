@@ -10,6 +10,7 @@ import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from '@/lib/auth-password-policy';
+import { normalizeCabinetDepartment, normalizeUserRole } from '@/lib/rbac';
 
 const DB_FILE = path.join(process.cwd(), 'data', 'auth_fallback.json');
 
@@ -123,8 +124,8 @@ export function readFallbackUsers() {
     id: String(u.id),
     name: String(u.name || ''),
     email: String(u.email || ''),
-    role: (u.role as string) || 'member',
-    department: u.department || undefined,
+    role: normalizeUserRole(u.role),
+    department: normalizeCabinetDepartment(u.department) || u.department || undefined,
     pole: u.pole || undefined,
     grade: u.grade || undefined,
     status: u.status || 'active',

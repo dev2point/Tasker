@@ -27,6 +27,7 @@ import {
 import { ViewMode } from '@/types/task';
 import { User } from '@/types/user';
 import { soundManager } from '@/lib/sound';
+import { formatRoleLabel } from '@/lib/rbac';
 import { Button } from '@/components/ui/button';
 import { DottedGlowBackground } from '@/components/ui/dotted-glow-background';
 import { MobileFloatingGlassMenu } from '@/components/MobileFloatingGlassMenu';
@@ -423,8 +424,8 @@ export const Header: React.FC<HeaderProps> = ({
                             <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] font-semibold">
                               {currentUser.department || 'Général'}
                             </span>
-                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-bold uppercase">
-                              {currentUser.role}
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-bold">
+                              {formatRoleLabel(currentUser.role)}
                             </span>
                           </div>
                         </div>

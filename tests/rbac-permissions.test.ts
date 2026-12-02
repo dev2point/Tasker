@@ -2,10 +2,18 @@ import { describe, it, expect } from 'vitest';
 import { Task, TaskNotification } from '@/types/task';
 import { User } from '@/types/user';
 import {
+  CABINET_DEPARTMENTS,
   canUserViewTask,
   canUserCompleteTask,
   canUserEditTask,
   canUserDeleteTask,
+  canUserAssignTasks,
+  canUserSetTaskAssignee,
+  canUserManageRoles,
+  normalizeUserRole,
+  isValidCabinetDepartment,
+  normalizeCabinetDepartment,
+  formatRoleLabel,
   filterTasksForUser,
   filterNotificationsForUser,
   buildAdminActionNotification,
@@ -17,7 +25,31 @@ describe('RBAC & Task Visibility Scoping Logic', () => {
     name: 'Maître Admin',
     email: 'admin@cabinet.fr',
     role: 'admin',
-    department: 'Direction',
+    department: 'Fiscalité',
+  };
+
+  const associeUser: User = {
+    id: 'user-associe',
+    name: 'Marc Associé',
+    email: 'marc.associe@cabinet.fr',
+    role: 'associe',
+    department: 'Juridique',
+  };
+
+  const chefMissionUser: User = {
+    id: 'user-chef-mission',
+    name: 'Claire Chef',
+    email: 'claire@cabinet.fr',
+    role: 'manager',
+    department: 'Fiscalité',
+  };
+
+  const stagiaireUser: User = {
+    id: 'user-stagiaire',
+    name: 'Léo Stagiaire',
+    email: 'stagiaire@cabinet.fr',
+    role: 'stagiaire',
+    department: 'Comptabilité',
   };
 
   const memberAlice: User = {
@@ -25,7 +57,7 @@ describe('RBAC & Task Visibility Scoping Logic', () => {
     name: 'Alice Juriste',
     email: 'alice@cabinet.fr',
     role: 'member',
-    department: 'Droit des Affaires',
+    department: 'Juridique',
   };
 
   // User without department / team (as reported by user)
@@ -114,6 +146,25 @@ describe('RBAC & Task Visibility Scoping Logic', () => {
       createdAt: '2026-10-04T10:00:00Z',
       updatedAt: '2026-10-04T10:00:00Z',
     },
+    // 5. Personal task created by Stagiaire
+    {
+      id: 'task-stagiaire-personal',
+      title: 'Saisie des factures fournisseurs',
+      dueDate: '2026-11-18',
+      priority: 'low',
+      category: 'comptabilite',
+      completed: false,
+      creatorId: 'user-stagiaire',
+      creatorName: 'Léo Stagiaire',
+      assigneeId: undefined,
+      assigneeName: undefined,
+      reminderMinutesBefore: 15,
+      recurrence: 'none',
+      tags: [],
+      subtasks: [],
+      createdAt: '2026-10-05T10:00:00Z',
+      updatedAt: '2026-10-05T10:00:00Z',
+    },
   ];
 
   describe('1. Visibility & Scoping', () => {
@@ -141,8 +192,27 @@ describe('RBAC & Task Visibility Scoping Logic', () => {
           'task-bob-personal',
           'task-admin-to-bob',
           'task-admin-confidential',
+          'task-stagiaire-personal',
         ])
       );
+    });
+
+    it('allows stagiaire to view, edit, complete, and delete their own personal tasks only', () => {
+      const stagiaireVisible = filterTasksForUser(sampleTasks, stagiaireUser);
+      expect(stagiaireVisible.map((t) => t.id)).toEqual(['task-stagiaire-personal']);
+
+      const ownTask = sampleTasks.find((t) => t.id === 'task-stagiaire-personal')!;
+      const aliceTask = sampleTasks.find((t) => t.id === 'task-admin-to-alice')!;
+
+      expect(canUserViewTask(ownTask, stagiaireUser)).toBe(true);
+      expect(canUserEditTask(ownTask, stagiaireUser)).toBe(true);
+      expect(canUserCompleteTask(ownTask, stagiaireUser)).toBe(true);
+      expect(canUserDeleteTask(ownTask, stagiaireUser)).toBe(true);
+
+      expect(canUserViewTask(aliceTask, stagiaireUser)).toBe(false);
+      expect(canUserEditTask(aliceTask, stagiaireUser)).toBe(false);
+      expect(canUserCompleteTask(aliceTask, stagiaireUser)).toBe(false);
+      expect(canUserDeleteTask(aliceTask, stagiaireUser)).toBe(false);
     });
 
     it('prevents unauthenticated access', () => {
@@ -301,4 +371,184 @@ describe('RBAC & Task Visibility Scoping Logic', () => {
       expect(res4.resetMs).toBeGreaterThan(0);
     });
   });
+
+  describe('5. Task Assignment Permissions, Role Attribution & Departments', () => {
+    it('allows only admin, associe, and manager (Employé et CM) to assign tasks', () => {
+      expect(canUserAssignTasks(adminUser)).toBe(true);
+      expect(canUserAssignTasks(associeUser)).toBe(true);
+      expect(canUserAssignTasks(chefMissionUser)).toBe(true);
+      expect(canUserAssignTasks(memberAlice)).toBe(false);
+      expect(canUserAssignTasks(memberNoDept)).toBe(false);
+      expect(canUserAssignTasks(stagiaireUser)).toBe(false);
+      expect(canUserAssignTasks(null)).toBe(false);
+    });
+
+    it('restricts role and department attribution exclusively to admin', () => {
+      expect(canUserManageRoles(adminUser)).toBe(true);
+      expect(canUserManageRoles(associeUser)).toBe(false);
+      expect(canUserManageRoles(chefMissionUser)).toBe(false);
+      expect(canUserManageRoles(memberAlice)).toBe(false);
+      expect(canUserManageRoles(stagiaireUser)).toBe(false);
+      expect(canUserManageRoles(null)).toBe(false);
+    });
+
+    it('permits admin, associe, and Employé et CM to assign, reassign, and unassign any task', () => {
+      expect(
+        canUserSetTaskAssignee({
+          user: adminUser,
+          nextAssigneeId: 'user-alice',
+          previousAssigneeId: null,
+        })
+      ).toBe(true);
+      expect(
+        canUserSetTaskAssignee({
+          user: associeUser,
+          nextAssigneeId: 'user-stagiaire',
+          previousAssigneeId: null,
+        })
+      ).toBe(true);
+      expect(
+        canUserSetTaskAssignee({
+          user: chefMissionUser,
+          nextAssigneeId: 'user-bob-no-dept',
+          previousAssigneeId: 'user-alice',
+        })
+      ).toBe(true);
+      expect(
+        canUserSetTaskAssignee({
+          user: chefMissionUser,
+          nextAssigneeId: null,
+          previousAssigneeId: 'user-alice',
+        })
+      ).toBe(true);
+    });
+
+    it('forbids Employé and Stagiaire from assigning a new task or changing/clearing an existing assignee', () => {
+      // Creating a personal unassigned task is allowed for both Employé and Stagiaire
+      expect(
+        canUserSetTaskAssignee({
+          user: memberAlice,
+          nextAssigneeId: '',
+          previousAssigneeId: null,
+        })
+      ).toBe(true);
+      expect(
+        canUserSetTaskAssignee({
+          user: stagiaireUser,
+          nextAssigneeId: undefined,
+          previousAssigneeId: null,
+        })
+      ).toBe(true);
+
+      // Creating a task assigned to someone else or self-assigning is forbidden
+      expect(
+        canUserSetTaskAssignee({
+          user: memberAlice,
+          nextAssigneeId: 'user-bob-no-dept',
+          previousAssigneeId: null,
+        })
+      ).toBe(false);
+      expect(
+        canUserSetTaskAssignee({
+          user: memberAlice,
+          nextAssigneeId: memberAlice.id,
+          previousAssigneeId: null,
+        })
+      ).toBe(false);
+      expect(
+        canUserSetTaskAssignee({
+          user: stagiaireUser,
+          nextAssigneeId: 'user-alice',
+          previousAssigneeId: null,
+        })
+      ).toBe(false);
+      expect(
+        canUserSetTaskAssignee({
+          user: stagiaireUser,
+          nextAssigneeId: stagiaireUser.id,
+          previousAssigneeId: null,
+        })
+      ).toBe(false);
+
+      // Updating an already-assigned task without modifying assigneeId remains allowed
+      expect(
+        canUserSetTaskAssignee({
+          user: memberAlice,
+          nextAssigneeId: memberAlice.id,
+          previousAssigneeId: memberAlice.id,
+        })
+      ).toBe(true);
+      expect(
+        canUserSetTaskAssignee({
+          user: stagiaireUser,
+          nextAssigneeId: stagiaireUser.id,
+          previousAssigneeId: stagiaireUser.id,
+        })
+      ).toBe(true);
+
+      // Reassigning or unassigning an existing task is forbidden for Employé & Stagiaire
+      expect(
+        canUserSetTaskAssignee({
+          user: memberAlice,
+          nextAssigneeId: 'user-bob-no-dept',
+          previousAssigneeId: memberAlice.id,
+        })
+      ).toBe(false);
+      expect(
+        canUserSetTaskAssignee({
+          user: memberAlice,
+          nextAssigneeId: null,
+          previousAssigneeId: memberAlice.id,
+        })
+      ).toBe(false);
+      expect(
+        canUserSetTaskAssignee({
+          user: stagiaireUser,
+          nextAssigneeId: null,
+          previousAssigneeId: stagiaireUser.id,
+        })
+      ).toBe(false);
+    });
+
+    it('normalizes legacy guest roles to stagiaire and defaults unknown values to member (Employé)', () => {
+      expect(normalizeUserRole('admin')).toBe('admin');
+      expect(normalizeUserRole('associe')).toBe('associe');
+      expect(normalizeUserRole('manager')).toBe('manager');
+      expect(normalizeUserRole('member')).toBe('member');
+      expect(normalizeUserRole('stagiaire')).toBe('stagiaire');
+      expect(normalizeUserRole('guest')).toBe('stagiaire');
+      expect(normalizeUserRole('unknown')).toBe('member');
+      expect(normalizeUserRole(undefined)).toBe('member');
+    });
+
+    it('validates and normalizes strictly the 4 official cabinet departments', () => {
+      expect(CABINET_DEPARTMENTS).toEqual([
+        'Fiscalité',
+        'Comptabilité',
+        'Juridique',
+        'Recherche & Innovation',
+      ]);
+      expect(isValidCabinetDepartment('Fiscalité')).toBe(true);
+      expect(isValidCabinetDepartment('Comptabilité')).toBe(true);
+      expect(isValidCabinetDepartment('Juridique')).toBe(true);
+      expect(isValidCabinetDepartment('Recherche & Innovation')).toBe(true);
+      expect(isValidCabinetDepartment('Direction')).toBe(false);
+
+      expect(normalizeCabinetDepartment('fiscalité')).toBe('Fiscalité');
+      expect(normalizeCabinetDepartment('  Comptabilité  ')).toBe('Comptabilité');
+      expect(normalizeCabinetDepartment('juridique')).toBe('Juridique');
+      expect(normalizeCabinetDepartment('recherche & innovation')).toBe('Recherche & Innovation');
+      expect(normalizeCabinetDepartment('Direction Générale')).toBeUndefined();
+    });
+
+    it('formats technical role keys into French business labels', () => {
+      expect(formatRoleLabel('admin')).toBe('Administrateur');
+      expect(formatRoleLabel('associe')).toBe('Associé');
+      expect(formatRoleLabel('manager')).toBe('Employé et CM');
+      expect(formatRoleLabel('member')).toBe('Employé');
+      expect(formatRoleLabel('stagiaire')).toBe('Stagiaire');
+      expect(formatRoleLabel('guest')).toBe('Stagiaire');
+    });
+  });
 });
+

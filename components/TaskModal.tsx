@@ -20,6 +20,7 @@ import {
   ArrowLeft,
   FileText,
   RotateCcw,
+  Lock,
 } from 'lucide-react';
 import { Task, Priority, Recurrence, Category, Subtask, TaskStatus } from '@/types/task';
 import { TrackedFile } from '@/types/file-version';
@@ -41,7 +42,12 @@ import { soundManager } from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatDueDateFrench, isTaskOverdue } from '@/lib/reminders';
-import { canUserCompleteTask, canUserEditTask } from '@/lib/rbac';
+import {
+  canUserCompleteTask,
+  canUserEditTask,
+  canUserAssignTasks,
+  formatRoleLabel,
+} from '@/lib/rbac';
 import {
   getDefaultDueDateTime,
   getMinDateStr,
@@ -156,6 +162,10 @@ const TaskModalInner: React.FC<Omit<TaskModalProps, 'isOpen'>> = ({
   const canEdit = useMemo(() => {
     return initialTask ? canUserEditTask(initialTask, currentUser || null) : true;
   }, [initialTask, currentUser]);
+
+  const canAssign = useMemo(() => {
+    return canUserAssignTasks(currentUser || null);
+  }, [currentUser]);
 
   const completedSubtasksCount = useMemo(() => {
     return subtasks.filter((s) => s.completed).length;
@@ -309,7 +319,12 @@ const TaskModalInner: React.FC<Omit<TaskModalProps, 'isOpen'>> = ({
       return;
     }
 
-    const assignedUser = teamUsers.find((u) => u.id === assigneeId);
+    const effectiveAssigneeId = canAssign
+      ? assigneeId || undefined
+      : initialTask?.assigneeId || undefined;
+    const assignedUser = effectiveAssigneeId
+      ? teamUsers.find((u) => u.id === effectiveAssigneeId)
+      : undefined;
 
     const taskPayload: Partial<Task> = {
       ...(initialTask ? { id: initialTask.id } : {}),
@@ -319,8 +334,10 @@ const TaskModalInner: React.FC<Omit<TaskModalProps, 'isOpen'>> = ({
       dueTime: hasTime ? dueTime : undefined,
       priority,
       category,
-      assigneeId: assigneeId || undefined,
-      assigneeName: assignedUser ? assignedUser.name : undefined,
+      assigneeId: effectiveAssigneeId,
+      assigneeName: canAssign
+        ? assignedUser?.name
+        : initialTask?.assigneeName || assignedUser?.name,
       reminderMinutesBefore: Number(reminderMinutesBefore),
       reminderTriggered: false,
       recurrence,
@@ -1229,23 +1246,44 @@ const TaskModalInner: React.FC<Omit<TaskModalProps, 'isOpen'>> = ({
 
                     {/* Team Assignee */}
                     <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[#004266] dark:text-[#7CC4EB] mb-1.5">
-                        Assigner à un membre
+                      <label className="text-xs font-bold uppercase tracking-wider text-[#004266] dark:text-[#7CC4EB] mb-1.5 flex items-center justify-between gap-2">
+                        <span>Assigner à un membre</span>
+                        {!canAssign && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold normal-case tracking-normal text-[#486075] dark:text-slate-400">
+                            <Lock className="w-3 h-3" />
+                            Réservé Admin / Associé / CM
+                          </span>
+                        )}
                       </label>
-                      <select
-                        value={assigneeId}
-                        onChange={(e) => setAssigneeId(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-white dark:bg-[#061826]/70 text-xs text-[#0B1F30] dark:text-white focus:ring-2 focus:ring-[#004266]/30 dark:focus:ring-[#3895C9]/45 focus:border-[#004266] dark:focus:border-[#3895C9] outline-hidden font-medium"
-                      >
-                        <option value="" className="bg-white text-[#486075] dark:bg-[#0B2438] dark:text-slate-400">
-                          Non assigné (Toute l&apos;équipe)
-                        </option>
-                        {teamUsers.map((u) => (
-                          <option key={u.id} value={u.id} className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-white">
-                            {u.name} {u.department ? `(${u.department})` : ''} - {u.role}
+                      {canAssign ? (
+                        <select
+                          value={assigneeId}
+                          onChange={(e) => setAssigneeId(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-white dark:bg-[#061826]/70 text-xs text-[#0B1F30] dark:text-white focus:ring-2 focus:ring-[#004266]/30 dark:focus:ring-[#3895C9]/45 focus:border-[#004266] dark:focus:border-[#3895C9] outline-hidden font-medium"
+                        >
+                          <option value="" className="bg-white text-[#486075] dark:bg-[#0B2438] dark:text-slate-400">
+                            Non assigné (Toute l&apos;équipe)
                           </option>
-                        ))}
-                      </select>
+                          {teamUsers.map((u) => (
+                            <option key={u.id} value={u.id} className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-white">
+                              {u.name} {u.department ? `(${u.department})` : ''} - {formatRoleLabel(u.role)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="w-full px-3.5 py-2.5 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/20 bg-[#F4F7FA] dark:bg-[#061826]/45 text-xs text-[#486075] dark:text-slate-300 flex items-center justify-between gap-2">
+                          <span className="font-medium truncate">
+                            {assignedUserObj
+                              ? `Assignée à ${assignedUserObj.name}`
+                              : initialTask?.assigneeName
+                              ? `Assignée à ${initialTask.assigneeName}`
+                              : 'Tâche personnelle — Non assignée'}
+                          </span>
+                          <span className="text-[10px] font-semibold text-[#64748B] dark:text-slate-400 shrink-0">
+                            Lecture seule
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Unified Due Date & Time Block */}

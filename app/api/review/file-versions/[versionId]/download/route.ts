@@ -69,7 +69,8 @@ export async function GET(
   const { dossier, snapshot } = found;
 
   // Enforce same RBAC as review dossiers (SEC-05)
-  const isAdminOrManager = user.role === 'admin' || user.role === 'manager';
+  const isAdminOrManager =
+    user.role === 'admin' || user.role === 'associe' || user.role === 'manager';
   const isMaker = dossier.maker?.id === user.id || dossier.maker?.email === user.email;
   const isChecker = dossier.checker?.id === user.id || dossier.checker?.email === user.email;
   const isSameDepartment = Boolean(

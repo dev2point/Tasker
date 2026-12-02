@@ -1,5 +1,6 @@
 import { ViewMode } from '@/types/task';
 import { User, UserRole } from '@/types/user';
+import { normalizeUserRole } from '@/lib/rbac';
 
 export type AuthPhase =
   | 'checking'
@@ -120,7 +121,7 @@ export function mapSessionUserToDomainUser(u: SessionUserSnapshot | any): User {
     id: u.id,
     name: u.name || u.email?.split('@')[0] || 'Utilisateur',
     email: u.email,
-    role: (u.role as UserRole) || 'member',
+    role: normalizeUserRole(u.role),
     department: u.department || undefined,
     pole: u.pole || undefined,
     grade: u.grade || undefined,

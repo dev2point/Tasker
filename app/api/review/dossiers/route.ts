@@ -349,7 +349,8 @@ export async function PATCH(req: NextRequest) {
       previousLock = Boolean(existing.lock?.isLocked);
 
       // SEC-05: RBAC check
-      const isAdminOrManager = user.role === 'admin' || user.role === 'manager';
+      const isAdminOrManager =
+        user.role === 'admin' || user.role === 'associe' || user.role === 'manager';
       const isMaker = existing.maker?.id === user.id || existing.maker?.email === user.email;
       const isChecker = existing.checker?.id === user.id || existing.checker?.email === user.email;
       const isSameDepartment = Boolean(
@@ -379,7 +380,8 @@ export async function PATCH(req: NextRequest) {
       nextList[index] = finalizedDossier;
       setRuntimeDossiers(nextList);
     } else {
-      const isAdminOrManager = user.role === 'admin' || user.role === 'manager';
+      const isAdminOrManager =
+        user.role === 'admin' || user.role === 'associe' || user.role === 'manager';
       const isMaker =
         updatedDossier.maker?.id === user.id || updatedDossier.maker?.email === user.email;
       if (!isAdminOrManager && !isMaker) {

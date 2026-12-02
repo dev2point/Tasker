@@ -353,7 +353,7 @@ export function resolveDepartmentSupervisor(
     (u) =>
       u.id !== excludeUserId &&
       (u.status === undefined || u.status === 'active') &&
-      (u.role === 'manager' || u.role === 'admin')
+      (u.role === 'manager' || u.role === 'associe' || u.role === 'admin')
   );
   if (eligible.length === 0) return undefined;
 
@@ -362,13 +362,20 @@ export function resolveDepartmentSupervisor(
       u.role === 'manager' &&
       (u.department || '').trim().toLowerCase() === normalizedDept
   );
+  const sameDeptAssocie = eligible.find(
+    (u) =>
+      u.role === 'associe' &&
+      (u.department || '').trim().toLowerCase() === normalizedDept
+  );
   const sameDeptAdmin = eligible.find(
     (u) =>
       u.role === 'admin' &&
       (u.department || '').trim().toLowerCase() === normalizedDept
   );
   const anyManager = eligible.find((u) => u.role === 'manager');
-  const chosen = sameDeptManager || sameDeptAdmin || anyManager || eligible[0];
+  const anyAssocie = eligible.find((u) => u.role === 'associe');
+  const chosen =
+    sameDeptManager || sameDeptAssocie || sameDeptAdmin || anyManager || anyAssocie || eligible[0];
 
   if (!chosen) return undefined;
   return {
@@ -376,7 +383,7 @@ export function resolveDepartmentSupervisor(
     name: chosen.name,
     email: chosen.email,
     department: (chosen.department as Department) || department,
-    role: chosen.role === 'admin' ? 'admin' : 'manager',
+    role: chosen.role === 'admin' ? 'admin' : chosen.role === 'associe' ? 'associe' : 'manager',
     avatarUrl: chosen.avatarUrl,
   };
 }

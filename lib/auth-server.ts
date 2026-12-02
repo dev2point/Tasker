@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { getDrizzleDb, isDatabaseConfigured } from '@/lib/db/pg';
 import { session as sessionTable, user as userTable } from '@/src/db/schema';
 import { eq } from 'drizzle-orm';
+import { normalizeUserRole } from '@/lib/rbac';
 
 export interface AuthenticatedUser {
   id: string;
@@ -33,7 +34,7 @@ export async function getAuthenticatedUser(req: NextRequest): Promise<Authentica
         id: u.id,
         name: u.name,
         email: u.email,
-        role: u.role || 'member',
+        role: normalizeUserRole(u.role),
         department: u.department,
         pole: u.pole,
         grade: u.grade,
@@ -90,7 +91,7 @@ export async function getAuthenticatedUser(req: NextRequest): Promise<Authentica
                 id: u.id,
                 name: u.name,
                 email: u.email,
-                role: u.role || 'member',
+                role: normalizeUserRole(u.role),
                 department: u.department || undefined,
                 pole: u.pole || undefined,
                 grade: u.grade || undefined,

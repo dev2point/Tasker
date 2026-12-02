@@ -281,9 +281,11 @@ const DossierReviewStudioModalInner: React.FC<DossierReviewStudioModalInnerProps
     const mappedRole: WorkflowActor['role'] =
       selectedRecipient.role === 'admin'
         ? 'admin'
-        : selectedRecipient.role === 'manager'
-          ? 'manager'
-          : 'collaborateur';
+        : selectedRecipient.role === 'associe'
+          ? 'associe'
+          : selectedRecipient.role === 'manager'
+            ? 'manager'
+            : 'collaborateur';
     const targetChecker: WorkflowActor = {
       id: selectedRecipient.id,
       name: selectedRecipient.name,

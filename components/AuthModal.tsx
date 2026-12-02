@@ -25,6 +25,7 @@ import { ViewMode } from '@/types/task';
 import { BorderBeam } from '@/components/magicui/border-beam';
 import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthIndicator';
 import { BrandLogo } from '@/components/BrandLogo';
+import { CABINET_DEPARTMENTS, formatRoleLabel } from '@/lib/rbac';
 import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
@@ -161,7 +162,6 @@ const AuthModalInner: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
         name: signUpName.trim(),
         email: signUpEmail.trim(),
         password: signUpPassword,
-        role: 'member',
         department: signUpDepartment.trim() || undefined,
       } as any);
 
@@ -441,16 +441,16 @@ const AuthModalInner: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
                           title={
                             currentUser.role === 'admin'
                               ? "Cliquer pour accéder à la Console d'Administration"
-                              : `Rôle : ${currentUser.role || 'member'}`
+                              : `Rôle : ${formatRoleLabel(currentUser.role)}`
                           }
-                          className={`text-[10px] uppercase font-bold py-0.5 px-2 bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] border border-[#004266]/25 dark:border-[#3895C9]/40 shadow-2xs gap-1 inline-flex items-center ${
+                          className={`text-[10px] font-bold py-0.5 px-2 bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] border border-[#004266]/25 dark:border-[#3895C9]/40 shadow-2xs gap-1 inline-flex items-center ${
                             currentUser.role === 'admin'
                               ? 'hover:bg-[#004266]/20 cursor-pointer transition-all'
                               : ''
                           }`}
                         >
                           <Shield className="w-3 h-3 text-[#F77F00] shrink-0" />
-                          {currentUser.role || 'member'}
+                          {formatRoleLabel(currentUser.role)}
                         </Badge>
                       </div>
                       <p className="text-xs text-[#486075] dark:text-slate-300 truncate">{currentUser.email}</p>
@@ -879,16 +879,24 @@ const AuthModalInner: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
                         htmlFor="signup-dept-input"
                         className="block text-xs font-semibold text-[#0B1F30] dark:text-slate-200 mb-1"
                       >
-                        Département / Équipe (optionnel)
+                        Pôle métier / Département (optionnel)
                       </label>
-                      <input
+                      <select
                         id="signup-dept-input"
-                        type="text"
                         value={signUpDepartment}
                         onChange={(e) => setSignUpDepartment(e.target.value)}
-                        placeholder="Ex: Fiscalité, Comptabilité, Juridique..."
-                        className="w-full px-3 py-2 text-xs sm:text-sm bg-[#F4F7FA] dark:bg-[#061826]/70 border border-[#D8E2EC] dark:border-[#94B8D6]/25 rounded-xl text-[#0B1F30] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#004266]/20 dark:focus:ring-[#3895C9]/30 focus:border-[#004266] dark:focus:border-[#3895C9]"
-                      />
+                        className="w-full px-3 py-2 text-xs sm:text-sm bg-[#F4F7FA] dark:bg-[#061826]/70 border border-[#D8E2EC] dark:border-[#94B8D6]/25 rounded-xl text-[#0B1F30] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#004266]/20 dark:focus:ring-[#3895C9]/30 focus:border-[#004266] dark:focus:border-[#3895C9]"
+                      >
+                        <option value="">Sélectionner un pôle métier...</option>
+                        {CABINET_DEPARTMENTS.map((dept) => (
+                          <option key={dept} value={dept}>
+                            {dept}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-[#486075] dark:text-slate-400 mt-1.5">
+                        Rôle attribué à l’inscription : <strong className="text-[#0B1F30] dark:text-slate-200">Employé</strong> (modifiable par l’administrateur).
+                      </p>
                     </div>
 
                     <Button

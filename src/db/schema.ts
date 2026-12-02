@@ -14,7 +14,7 @@ import {
 import { relations, sql } from 'drizzle-orm';
 
 // PostgreSQL Enum for User Roles (provides strict validation & native dropdowns in Supabase Studio)
-export const userRoleEnum = pgEnum('user_role', ['admin', 'manager', 'member', 'guest']);
+export const userRoleEnum = pgEnum('user_role', ['admin', 'associe', 'manager', 'member', 'stagiaire']);
 
 // 1. Unified User Table (Better Auth & Core Domain Model)
 export const user = pgTable('user', {

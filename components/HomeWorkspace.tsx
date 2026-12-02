@@ -42,6 +42,8 @@ import {
   canUserCompleteTask,
   canUserEditTask,
   canUserDeleteTask,
+  canUserAssignTasks,
+  canUserSetTaskAssignee,
   filterTasksForUser,
   filterNotificationsForUser,
   buildAdminActionNotification,
@@ -677,6 +679,22 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
         return;
       }
 
+      if (
+        existing &&
+        !canUserSetTaskAssignee({
+          user: currentUser,
+          nextAssigneeId:
+            taskPayload.assigneeId !== undefined ? taskPayload.assigneeId : existing.assigneeId,
+          previousAssigneeId: existing.assigneeId,
+        })
+      ) {
+        soundManager.playClickSound();
+        sendBrowserNotification('Action non autorisée', {
+          body: 'Seuls les administrateurs, associés et employés et CM peuvent assigner ou réassigner des tâches.',
+        });
+        return;
+      }
+
       if (currentUser?.role === 'admin' && existing) {
         const isSomeoneElses =
           (existing.creatorId && existing.creatorId !== currentUser.id) ||
@@ -745,6 +763,20 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
       const defaultDue = getDefaultDueDateTime();
       const finalDueDate = taskPayload.dueDate || defaultDue.dueDate;
       const finalDueTime = taskPayload.dueTime !== undefined ? taskPayload.dueTime : defaultDue.dueTime;
+
+      if (
+        !canUserSetTaskAssignee({
+          user: currentUser,
+          nextAssigneeId: taskPayload.assigneeId,
+          previousAssigneeId: null,
+        })
+      ) {
+        soundManager.playClickSound();
+        sendBrowserNotification('Action non autorisée', {
+          body: 'Seuls les administrateurs, associés et employés et CM peuvent assigner des tâches.',
+        });
+        return;
+      }
 
       if (isDueDateTimeInPast(finalDueDate, finalDueTime)) {
         soundManager.playClickSound();
@@ -935,10 +967,16 @@ export const HomeWorkspace: React.FC<HomeWorkspaceProps> = ({ initialSession }) 
   // Duplicate Task
   const handleDuplicateTask = (task: Task) => {
     const previousSnapshot = tasks;
+    const canAssign = canUserAssignTasks(currentUser);
     const dup: Task = {
       ...task,
       id: 'task-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
       title: `${task.title} (Copie)`,
+      creatorId: currentUser?.id || task.creatorId,
+      creatorName: currentUser?.name || task.creatorName,
+      assigneeId: canAssign ? task.assigneeId : undefined,
+      assigneeName: canAssign ? task.assigneeName : undefined,
+      assigneeAvatar: canAssign ? task.assigneeAvatar : undefined,
       completed: false,
       completedAt: undefined,
       reminderTriggered: false,

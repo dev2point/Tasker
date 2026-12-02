@@ -27,6 +27,7 @@ import {
 import { ViewMode } from '@/types/task';
 import { User } from '@/types/user';
 import { soundManager } from '@/lib/sound';
+import { formatRoleLabel } from '@/lib/rbac';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { usePWAInstall } from '@/components/pwa/usePWAInstall';
@@ -624,7 +625,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             ? 'text-purple-700 dark:text-purple-300 font-semibold'
                             : 'text-[#486075] dark:text-slate-400 font-medium'
                         }`}>
-                          {currentUser.role === 'admin' ? 'Administrateur' : currentUser.role}
+                          {formatRoleLabel(currentUser.role)}
                         </span>
                       </div>
                     </div>
@@ -676,8 +677,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#004266]/10 dark:bg-[#3895C9]/20 text-[#004266] dark:text-[#7CC4EB] border border-[#004266]/20 dark:border-[#3895C9]/30 font-semibold">
                         {currentUser.department || 'Général'}
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 border border-purple-200 dark:border-purple-500/40 font-bold uppercase">
-                        {currentUser.role}
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 border border-purple-200 dark:border-purple-500/40 font-bold">
+                        {formatRoleLabel(currentUser.role)}
                       </span>
                     </div>
                   </div>

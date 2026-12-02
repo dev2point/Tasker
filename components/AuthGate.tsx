@@ -21,6 +21,7 @@ import { DottedGlowBackground } from '@/components/ui/dotted-glow-background';
 import { BorderBeam } from '@/components/magicui/border-beam';
 import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthIndicator';
 import { BrandLogo } from '@/components/BrandLogo';
+import { CABINET_DEPARTMENTS } from '@/lib/rbac';
 import { useTheme } from '@/components/ThemeProvider';
 import {
   MAX_PASSWORD_LENGTH,
@@ -429,16 +430,28 @@ export const AuthGate: React.FC<AuthGateProps> = ({ onAuthSuccess }) => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#0B1F30] dark:text-slate-200 mb-1">
-                  Département ou équipe (optionnel)
+                <label
+                  htmlFor="authgate-signup-dept"
+                  className="block text-xs font-semibold text-[#0B1F30] dark:text-slate-200 mb-1"
+                >
+                  Pôle métier / Département (optionnel)
                 </label>
-                <input
-                  type="text"
+                <select
+                  id="authgate-signup-dept"
                   value={signUpDepartment}
                   onChange={(e) => setSignUpDepartment(e.target.value)}
-                  placeholder="ex. Fiscalité, Comptabilité, Juridique..."
-                  className="w-full px-3.5 py-2.5 bg-[#F4F7FA] dark:bg-[#061826]/70 border border-[#D8E2EC] dark:border-[#94B8D6]/25 rounded-xl text-xs text-[#0B1F30] dark:text-white placeholder-[#64748B] dark:placeholder-slate-400 focus:outline-none focus:border-[#004266] dark:focus:border-[#3895C9]"
-                />
+                  className="w-full px-3.5 py-2.5 bg-[#F4F7FA] dark:bg-[#061826]/70 border border-[#D8E2EC] dark:border-[#94B8D6]/25 rounded-xl text-xs text-[#0B1F30] dark:text-white focus:outline-none focus:border-[#004266] dark:focus:border-[#3895C9]"
+                >
+                  <option value="">Sélectionner un pôle métier...</option>
+                  {CABINET_DEPARTMENTS.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-[#486075] dark:text-slate-400 mt-1.5">
+                  Rôle attribué à l’inscription : <strong className="text-[#0B1F30] dark:text-slate-200">Employé</strong> (modifiable par l’administrateur).
+                </p>
               </div>
 
               <Button

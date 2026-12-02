@@ -1,5 +1,67 @@
 import { Task, TaskNotification } from '@/types/task';
-import { User } from '@/types/user';
+import { CabinetDepartment, User, UserRole } from '@/types/user';
+
+export const CABINET_DEPARTMENTS: readonly CabinetDepartment[] = [
+  'Fiscalité',
+  'Comptabilité',
+  'Juridique',
+  'Recherche & Innovation',
+] as const;
+
+export const ALLOWED_USER_ROLES: readonly UserRole[] = [
+  'admin',
+  'associe',
+  'manager',
+  'member',
+  'stagiaire',
+] as const;
+
+/**
+ * Normalizes any persisted or legacy role string into one of the 5 canonical UserRole values.
+ * Legacy 'guest' accounts map cleanly to 'stagiaire'. Unknown/empty defaults to 'member' (Employé).
+ */
+export function normalizeUserRole(role?: string | null): UserRole {
+  const clean = typeof role === 'string' ? role.trim().toLowerCase() : '';
+  switch (clean) {
+    case 'admin':
+      return 'admin';
+    case 'associe':
+      return 'associe';
+    case 'manager':
+      return 'manager';
+    case 'stagiaire':
+    case 'guest':
+      return 'stagiaire';
+    case 'member':
+    default:
+      return 'member';
+  }
+}
+
+/**
+ * Checks whether a department string matches one of the 4 official cabinet departments.
+ */
+export function isValidCabinetDepartment(
+  department?: string | null
+): department is CabinetDepartment {
+  if (typeof department !== 'string') return false;
+  return (CABINET_DEPARTMENTS as readonly string[]).includes(department.trim());
+}
+
+/**
+ * Normalizes a department string to one of the 4 official cabinet departments if recognized.
+ */
+export function normalizeCabinetDepartment(
+  department?: string | null
+): CabinetDepartment | undefined {
+  if (typeof department !== 'string') return undefined;
+  const trimmed = department.trim();
+  if (!trimmed) return undefined;
+  const exact = CABINET_DEPARTMENTS.find(
+    (d) => d.toLowerCase() === trimmed.toLowerCase()
+  );
+  return exact;
+}
 
 /**
  * Checks if a user has permission to view a specific task.
@@ -235,3 +297,73 @@ export function buildAdminActionNotification(
     message: defaultMessage,
   };
 }
+
+/**
+ * Checks whether a user is allowed to attribute or modify user roles and departments.
+ * Strictly reserved for Administrators ('admin').
+ */
+export function canUserManageRoles(
+  user: { role?: User['role'] | string | null } | null | undefined
+): boolean {
+  if (!user) return false;
+  return normalizeUserRole(user.role) === 'admin';
+}
+
+/**
+ * Checks whether a user is authorized to assign, reassign, or unassign tasks.
+ * Only Administrateur ('admin'), Associé ('associe'), and Employé et CM ('manager') have this privilege.
+ */
+export function canUserAssignTasks(
+  user: { role?: User['role'] | string | null } | null | undefined
+): boolean {
+  if (!user) return false;
+  const role = normalizeUserRole(user.role);
+  return role === 'admin' || role === 'associe' || role === 'manager';
+}
+
+/**
+ * Validates whether a user can persist a given assigneeId on task creation or update.
+ *
+ * Rules:
+ * - Administrateur, Associé & Employé et CM: can assign, reassign, or clear any assignee.
+ * - Employé & Stagiaire:
+ *   - On creation (no previousAssigneeId): cannot set an assignee (assigneeId must be empty).
+ *   - On update: cannot set, change, or clear assigneeId (must equal previousAssigneeId).
+ */
+export function canUserSetTaskAssignee(params: {
+  user: { id?: string; role?: User['role'] | string | null } | null | undefined;
+  nextAssigneeId?: string | null;
+  previousAssigneeId?: string | null;
+}): boolean {
+  const { user, nextAssigneeId, previousAssigneeId } = params;
+  if (!user) return false;
+
+  if (canUserAssignTasks(user)) {
+    return true;
+  }
+
+  const normalizedNext = nextAssigneeId ? String(nextAssigneeId).trim() : '';
+  const normalizedPrev = previousAssigneeId ? String(previousAssigneeId).trim() : '';
+
+  return normalizedNext === normalizedPrev;
+}
+
+/**
+ * Formats a user's role identifier into its French business label.
+ */
+export function formatRoleLabel(role?: User['role'] | string | null): string {
+  switch (normalizeUserRole(role)) {
+    case 'admin':
+      return 'Administrateur';
+    case 'associe':
+      return 'Associé';
+    case 'manager':
+      return 'Employé et CM';
+    case 'stagiaire':
+      return 'Stagiaire';
+    case 'member':
+    default:
+      return 'Employé';
+  }
+}
+

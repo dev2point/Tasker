@@ -1,4 +1,10 @@
-export type UserRole = 'admin' | 'manager' | 'member' | 'guest';
+export type UserRole = 'admin' | 'associe' | 'manager' | 'member' | 'stagiaire';
+
+export type CabinetDepartment =
+  | 'Fiscalité'
+  | 'Comptabilité'
+  | 'Juridique'
+  | 'Recherche & Innovation';
 
 export interface User {
   id: string;

@@ -98,15 +98,17 @@ export async function ensureDatabaseTables(): Promise<{ success: boolean; messag
     }
 
     try {
-    // 0. Define PostgreSQL Enum Type for Roles
+    // 0. Define & extend PostgreSQL Enum Type for Roles
     await sql.unsafe(`
       DO $$
       BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'user_role') THEN
-          CREATE TYPE user_role AS ENUM ('admin', 'manager', 'member', 'guest');
+          CREATE TYPE user_role AS ENUM ('admin', 'associe', 'manager', 'member', 'stagiaire');
         END IF;
       END$$;
     `);
+    await sql.unsafe(`ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'associe';`).catch(() => {});
+    await sql.unsafe(`ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'stagiaire';`).catch(() => {});
 
     // 1. Unified Better Auth & Application User Table
     await sql.unsafe(`
@@ -144,7 +146,11 @@ export async function ensureDatabaseTables(): Promise<{ success: boolean; messag
         IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'users') THEN
           INSERT INTO "user" (id, name, email, image, role, department, status, created_at, updated_at)
           SELECT id, name, email, avatar_url,
-            CASE WHEN role IN ('admin', 'manager', 'member', 'guest') THEN role::user_role ELSE 'member'::user_role END,
+            CASE
+              WHEN role::text IN ('admin', 'associe', 'manager', 'member', 'stagiaire') THEN role::text::user_role
+              WHEN role::text = 'guest' THEN 'stagiaire'::user_role
+              ELSE 'member'::user_role
+            END,
             department, status, COALESCE(created_at, NOW()), COALESCE(updated_at, NOW())
           FROM users
           ON CONFLICT DO NOTHING;
@@ -420,7 +426,7 @@ export async function ensureDatabaseTables(): Promise<{ success: boolean; messag
           CREATE POLICY notifications_all_policy ON notifications FOR ALL TO public USING (true) WITH CHECK (true);
         END IF;
 
-        -- Safe automatic column migration to user_role ENUM
+        -- Safe automatic column migration to user_role ENUM & legacy 'guest' -> 'stagiaire' conversion
         IF EXISTS (
           SELECT 1 FROM information_schema.columns 
           WHERE table_name = 'users' AND column_name = 'role' AND udt_name != 'user_role'
@@ -428,7 +434,8 @@ export async function ensureDatabaseTables(): Promise<{ success: boolean; messag
           ALTER TABLE users ALTER COLUMN role DROP DEFAULT;
           ALTER TABLE users ALTER COLUMN role TYPE user_role USING (
             CASE 
-              WHEN role IN ('admin', 'manager', 'member', 'guest') THEN role::user_role 
+              WHEN role IN ('admin', 'associe', 'manager', 'member', 'stagiaire') THEN role::user_role
+              WHEN role = 'guest' THEN 'stagiaire'::user_role
               ELSE 'member'::user_role 
             END
           );
@@ -442,7 +449,8 @@ export async function ensureDatabaseTables(): Promise<{ success: boolean; messag
           ALTER TABLE "user" ALTER COLUMN role DROP DEFAULT;
           ALTER TABLE "user" ALTER COLUMN role TYPE user_role USING (
             CASE 
-              WHEN role IN ('admin', 'manager', 'member', 'guest') THEN role::user_role 
+              WHEN role IN ('admin', 'associe', 'manager', 'member', 'stagiaire') THEN role::user_role
+              WHEN role = 'guest' THEN 'stagiaire'::user_role
               ELSE 'member'::user_role 
             END
           );
@@ -456,12 +464,17 @@ export async function ensureDatabaseTables(): Promise<{ success: boolean; messag
           ALTER TABLE workspace_members ALTER COLUMN role DROP DEFAULT;
           ALTER TABLE workspace_members ALTER COLUMN role TYPE user_role USING (
             CASE 
-              WHEN role IN ('admin', 'manager', 'member', 'guest') THEN role::user_role 
+              WHEN role IN ('admin', 'associe', 'manager', 'member', 'stagiaire') THEN role::user_role
+              WHEN role = 'guest' THEN 'stagiaire'::user_role
               ELSE 'member'::user_role 
             END
           );
           ALTER TABLE workspace_members ALTER COLUMN role SET DEFAULT 'member'::user_role;
         END IF;
+
+        UPDATE "user" SET role = 'stagiaire'::user_role WHERE role::text = 'guest';
+        UPDATE users SET role = 'stagiaire'::user_role WHERE role::text = 'guest';
+        UPDATE workspace_members SET role = 'stagiaire'::user_role WHERE role::text = 'guest';
 
         IF EXISTS (
           SELECT 1 FROM information_schema.columns 

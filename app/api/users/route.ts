@@ -5,6 +5,13 @@ import { eq } from 'drizzle-orm';
 import { User, UserRole } from '@/types/user';
 import { getAuthenticatedUser } from '@/lib/auth-server';
 import { readFallbackUsers } from '@/lib/auth';
+import {
+  ALLOWED_USER_ROLES,
+  CABINET_DEPARTMENTS,
+  canUserManageRoles,
+  normalizeCabinetDepartment,
+  normalizeUserRole,
+} from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,8 +41,8 @@ export async function GET(req: NextRequest) {
       id: u.id,
       name: u.name,
       email: u.email,
-      role: (u.role as UserRole) || 'member',
-      department: u.department || undefined,
+      role: normalizeUserRole(u.role),
+      department: normalizeCabinetDepartment(u.department) || u.department || undefined,
       pole: u.pole || undefined,
       grade: u.grade || undefined,
       status: (u.status as 'active' | 'away' | 'offline') || 'active',
@@ -57,8 +64,6 @@ export async function GET(req: NextRequest) {
   }
 }
 
-const ALLOWED_ROLES: UserRole[] = ['admin', 'manager', 'member', 'guest'];
-
 export async function POST(req: NextRequest) {
   const authSessionUser = await getAuthenticatedUser(req);
   if (!authSessionUser) {
@@ -68,9 +73,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (authSessionUser.role !== 'admin') {
+  if (!canUserManageRoles(authSessionUser)) {
     return NextResponse.json(
-      { error: 'Accès interdit. Seul un administrateur peut créer des utilisateurs directement.' },
+      { error: 'Accès interdit. Seul un administrateur peut créer des utilisateurs et attribuer des rôles.' },
       { status: 403 }
     );
   }
@@ -86,14 +91,35 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const validatedRole: UserRole = role && ALLOWED_ROLES.includes(role) ? role : 'member';
+    if (role !== undefined && !ALLOWED_USER_ROLES.includes(role)) {
+      return NextResponse.json(
+        { error: 'Rôle invalide spécifié.' },
+        { status: 400 }
+      );
+    }
+
+    let validatedDepartment: string = 'Fiscalité';
+    if (typeof department === 'string' && department.trim()) {
+      const normalizedDept = normalizeCabinetDepartment(department);
+      if (!normalizedDept) {
+        return NextResponse.json(
+          {
+            error: `Département invalide. Pôles autorisés : ${CABINET_DEPARTMENTS.join(', ')}.`,
+          },
+          { status: 400 }
+        );
+      }
+      validatedDepartment = normalizedDept;
+    }
+
+    const validatedRole: UserRole = role ? normalizeUserRole(role) : 'member';
 
     const newUser: User = {
       id: `usr_${Date.now()}`,
-      name,
-      email,
+      name: String(name).trim(),
+      email: String(email).trim(),
       role: validatedRole,
-      department: department || 'Équipe',
+      department: validatedDepartment,
       pole: pole || undefined,
       grade: grade || undefined,
       status: 'active',
@@ -133,9 +159,9 @@ export async function PUT(req: NextRequest) {
     );
   }
 
-  if (authSessionUser.role !== 'admin') {
+  if (!canUserManageRoles(authSessionUser)) {
     return NextResponse.json(
-      { error: 'Accès interdit. Seul un administrateur peut modifier les rôles et permissions des utilisateurs.' },
+      { error: 'Accès interdit. Seul un administrateur peut attribuer ou modifier les rôles et départements.' },
       { status: 403 }
     );
   }
@@ -148,8 +174,33 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'ID utilisateur requis' }, { status: 400 });
     }
 
-    if (role && !ALLOWED_ROLES.includes(role)) {
+    if (role !== undefined && !ALLOWED_USER_ROLES.includes(role)) {
       return NextResponse.json({ error: 'Rôle invalide spécifié.' }, { status: 400 });
+    }
+
+    if (id === authSessionUser.id && role && role !== 'admin') {
+      return NextResponse.json(
+        { error: "Vous ne pouvez pas retirer vos propres droits d'administrateur." },
+        { status: 400 }
+      );
+    }
+
+    let validatedDepartment: string | null | undefined = undefined;
+    if (department !== undefined) {
+      if (department === null || String(department).trim() === '') {
+        validatedDepartment = null;
+      } else {
+        const normalizedDept = normalizeCabinetDepartment(String(department));
+        if (!normalizedDept) {
+          return NextResponse.json(
+            {
+              error: `Département invalide. Pôles autorisés : ${CABINET_DEPARTMENTS.join(', ')}.`,
+            },
+            { status: 400 }
+          );
+        }
+        validatedDepartment = normalizedDept;
+      }
     }
 
     const db = getDrizzleDb();
@@ -157,7 +208,7 @@ export async function PUT(req: NextRequest) {
       await ensureDatabaseTables();
       const updateData: Record<string, any> = { updatedAt: new Date() };
       if (role) updateData.role = role;
-      if (department !== undefined) updateData.department = department;
+      if (validatedDepartment !== undefined) updateData.department = validatedDepartment;
       if (pole !== undefined) updateData.pole = pole;
       if (grade !== undefined) updateData.grade = grade;
       if (status) updateData.status = status;
@@ -166,7 +217,18 @@ export async function PUT(req: NextRequest) {
       await db.update(userTable).set(updateData).where(eq(userTable.id, id));
     }
 
-    return NextResponse.json({ success: true, updated: { id, role, department, pole, grade, status, name } });
+    return NextResponse.json({
+      success: true,
+      updated: {
+        id,
+        role,
+        department: validatedDepartment,
+        pole,
+        grade,
+        status,
+        name,
+      },
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Erreur serveur' },
@@ -184,7 +246,7 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
-  if (authSessionUser.role !== 'admin') {
+  if (!canUserManageRoles(authSessionUser)) {
     return NextResponse.json(
       { error: 'Accès interdit. Seul un administrateur peut supprimer des utilisateurs.' },
       { status: 403 }

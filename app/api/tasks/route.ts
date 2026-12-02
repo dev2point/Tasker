@@ -12,6 +12,7 @@ import {
   toTaskNotification,
 } from '@/lib/notifications-helper';
 import { realtimeHub } from '@/lib/realtime-hub';
+import { canUserSetTaskAssignee } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -214,6 +215,22 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+    }
+
+    const canAssignTarget = canUserSetTaskAssignee({
+      user,
+      nextAssigneeId: taskData.assigneeId,
+      previousAssigneeId: existing ? existing.assigneeId : null,
+    });
+
+    if (!canAssignTarget) {
+      return NextResponse.json(
+        {
+          error:
+            "Action non autorisée. Seuls les administrateurs, les associés et les employés et CM peuvent assigner des tâches.",
+        },
+        { status: 403 }
+      );
     }
 
     let validCreatorId: string | null = existing

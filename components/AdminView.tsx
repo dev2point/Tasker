@@ -26,6 +26,7 @@ import { ModalPortal } from '@/components/ui/ModalPortal';
 import { User, UserRole } from '@/types/user';
 import { Task, Category } from '@/types/task';
 import { soundManager } from '@/lib/sound';
+import { CABINET_DEPARTMENTS, formatRoleLabel } from '@/lib/rbac';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthIndicator';
 import {
@@ -83,6 +84,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
+  const [editingDeptUserId, setEditingDeptUserId] = useState<string | null>(null);
+  const [updatingDeptId, setUpdatingDeptId] = useState<string | null>(null);
 
   // Admin password reset modal state
   const [resetTargetUser, setResetTargetUser] = useState<User | null>(null);
@@ -165,21 +168,71 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const handleUpdateUserRole = async (userId: string, newRole: UserRole) => {
     setUpdatingRoleId(userId);
+    setUserActionMessage(null);
     try {
       const res = await fetch('/api/users', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: userId, role: newRole }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         soundManager.playClickSound();
         await onRefreshUsers();
+        setUserActionMessage({
+          type: 'success',
+          text: `Rôle mis à jour vers « ${formatRoleLabel(newRole)} ».`,
+        });
+      } else {
+        setUserActionMessage({
+          type: 'error',
+          text: data?.error || 'Impossible de modifier le rôle.',
+        });
       }
     } catch (err) {
       console.error(err);
+      setUserActionMessage({
+        type: 'error',
+        text: 'Erreur de communication avec le serveur.',
+      });
     } finally {
       setUpdatingRoleId(null);
       setEditingUserId(null);
+    }
+  };
+
+  const handleUpdateUserDepartment = async (userId: string, newDepartment: string) => {
+    setUpdatingDeptId(userId);
+    setUserActionMessage(null);
+    try {
+      const res = await fetch('/api/users', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: userId, department: newDepartment }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        soundManager.playClickSound();
+        await onRefreshUsers();
+        setUserActionMessage({
+          type: 'success',
+          text: `Département mis à jour vers « ${newDepartment} ».`,
+        });
+      } else {
+        setUserActionMessage({
+          type: 'error',
+          text: data?.error || 'Impossible de modifier le département.',
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      setUserActionMessage({
+        type: 'error',
+        text: 'Erreur de communication avec le serveur.',
+      });
+    } finally {
+      setUpdatingDeptId(null);
+      setEditingDeptUserId(null);
     }
   };
 
@@ -301,12 +354,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const departments = useMemo(() => {
-    const set = new Set<string>();
-    teamUsers.forEach((u) => {
-      if (u.department) set.add(u.department);
-    });
-    return Array.from(set);
-  }, [teamUsers]);
+    return Array.from(CABINET_DEPARTMENTS);
+  }, []);
 
   const filteredUsers = useMemo(() => {
     return teamUsers.filter((u) => {
@@ -328,8 +377,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
     const urgentTasks = tasks.filter((t) => !t.completed && (t.priority === 'urgent' || t.priority === 'high')).length;
     const assignedTasks = tasks.filter((t) => t.assigneeId).length;
     const adminsCount = teamUsers.filter((u) => u.role === 'admin').length;
+    const associesCount = teamUsers.filter((u) => u.role === 'associe').length;
     const managersCount = teamUsers.filter((u) => u.role === 'manager').length;
     const membersCount = teamUsers.filter((u) => u.role === 'member').length;
+    const stagiairesCount = teamUsers.filter((u) => u.role === 'stagiaire').length;
 
     return {
       totalTasks,
@@ -337,8 +388,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
       urgentTasks,
       assignedTasks,
       adminsCount,
+      associesCount,
       managersCount,
       membersCount,
+      stagiairesCount,
       completionRate: totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
     };
   }, [tasks, teamUsers]);
@@ -540,31 +593,55 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </Button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/30">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400">Administrateurs</div>
                   <div className="text-2xl font-black mt-1 text-purple-800 dark:text-purple-300 tabular-nums">{stats.adminsCount}</div>
-                  <div className="text-[10px] text-purple-600 dark:text-purple-400 mt-0.5">Accès absolu</div>
+                  <div className="text-[10px] text-purple-600 dark:text-purple-400 mt-0.5">Attribution des rôles</div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Associés</div>
+                  <div className="text-2xl font-black mt-1 text-indigo-800 dark:text-indigo-200 tabular-nums">{stats.associesCount}</div>
+                  <div className="text-[10px] text-indigo-600 dark:text-indigo-300 mt-0.5">Supervision &amp; assignation</div>
                 </div>
 
                 <div className="p-3 rounded-xl bg-[#004266]/8 dark:bg-[#3895C9]/15 border border-[#004266]/20 dark:border-[#3895C9]/30">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#004266] dark:text-[#7CC4EB]">Managers</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#004266] dark:text-[#7CC4EB]">Employés et CM</div>
                   <div className="text-2xl font-black mt-1 text-[#004266] dark:text-[#7CC4EB] tabular-nums">{stats.managersCount}</div>
-                  <div className="text-[10px] text-[#486075] dark:text-[#9FB3C8] mt-0.5">Gestion d’équipe</div>
+                  <div className="text-[10px] text-[#486075] dark:text-[#9FB3C8] mt-0.5">Chefs de mission</div>
                 </div>
 
                 <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Membres</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Employés</div>
                   <div className="text-2xl font-black mt-1 text-emerald-800 dark:text-emerald-300 tabular-nums">{stats.membersCount}</div>
-                  <div className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-0.5">Exécution de tâches</div>
+                  <div className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-0.5">Défaut à l’inscription</div>
                 </div>
 
                 <div className="p-3 rounded-xl bg-[#FFF4E6] dark:bg-[#F77F00]/15 border border-[#F77F00]/30">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#B85A00] dark:text-[#FFB35C]">Invités</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#B85A00] dark:text-[#FFB35C]">Stagiaires</div>
                   <div className="text-2xl font-black mt-1 text-[#B85A00] dark:text-[#FFB35C] tabular-nums">
-                    {teamUsers.filter((u) => u.role === 'guest').length}
+                    {stats.stagiairesCount}
                   </div>
-                  <div className="text-[10px] text-[#B85A00]/80 dark:text-[#FFB35C]/80 mt-0.5">Lecture seule</div>
+                  <div className="text-[10px] text-[#B85A00]/80 dark:text-[#FFB35C]/80 mt-0.5">Tâches perso &amp; assignées</div>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-[#D8E2EC] dark:border-[#94B8D6]/20">
+                <div className="text-xs font-bold text-[#486075] dark:text-[#9FB3C8] mb-2">Répartition par pôle métier</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {CABINET_DEPARTMENTS.map((dept) => {
+                    const count = teamUsers.filter((u) => u.department === dept).length;
+                    return (
+                      <div
+                        key={dept}
+                        className="px-3 py-2 rounded-xl bg-[#F4F7FA] dark:bg-[#103049] border border-[#D8E2EC] dark:border-[#94B8D6]/20 flex items-center justify-between gap-2"
+                      >
+                        <span className="text-[11px] font-semibold text-[#0B1F30] dark:text-[#F1F5F9] truncate">{dept}</span>
+                        <span className="text-xs font-bold text-[#004266] dark:text-[#7CC4EB] tabular-nums">{count}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -586,20 +663,27 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               </Badge>
                             )}
                           </div>
-                          <div className="text-[11px] text-[#486075] dark:text-[#9FB3C8]">{u.email}</div>
+                          <div className="text-[11px] text-[#486075] dark:text-[#9FB3C8]">
+                            {u.email}
+                            {u.department ? ` · ${u.department}` : ''}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md border whitespace-nowrap ${
                             u.role === 'admin'
                               ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/30'
+                              : u.role === 'associe'
+                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/30'
                               : u.role === 'manager'
                               ? 'bg-[#004266]/10 text-[#004266] border-[#004266]/25 dark:bg-[#3895C9]/20 dark:text-[#7CC4EB] dark:border-[#3895C9]/30'
+                              : u.role === 'stagiaire'
+                              ? 'bg-[#FFF4E6] text-[#B85A00] border-[#F77F00]/35 dark:bg-[#F77F00]/20 dark:text-[#FFB35C] dark:border-[#F77F00]/30'
                               : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30'
                           }`}
                         >
-                          {u.role.toUpperCase()}
+                          {formatRoleLabel(u.role)}
                         </span>
                         <span className="text-[11px] text-[#486075] dark:text-[#9FB3C8] font-medium tabular-nums">
                           {tasks.filter((t) => t.assigneeId === u.id).length} tâches
@@ -659,11 +743,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[#0B1F30] dark:text-[#F1F5F9]">Contrôle d’Accès</span>
                     <Badge variant="success" className="text-[10px]">
-                      Actif (4 profils)
+                      Actif (5 profils)
                     </Badge>
                   </div>
                   <p className="text-[11px] text-[#486075] dark:text-[#9FB3C8]">
-                    Les règles de permissions restreignent la modification et la suppression de tâches.
+                    Seul l’administrateur attribue les rôles et les 4 pôles métiers du cabinet.
                   </p>
                 </div>
 
@@ -728,9 +812,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 >
                   <option value="all" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Tous les rôles</option>
                   <option value="admin" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Administrateurs</option>
-                  <option value="manager" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Managers</option>
-                  <option value="member" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Membres</option>
-                  <option value="guest" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Invités</option>
+                  <option value="associe" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Associés</option>
+                  <option value="manager" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Employés et CM</option>
+                  <option value="member" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Employés</option>
+                  <option value="stagiaire" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Stagiaires</option>
                 </select>
               </div>
 
@@ -793,6 +878,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     const assignedTasksCount = tasks.filter((t) => t.assigneeId === user.id).length;
                     const isEditingRole = editingUserId === user.id;
                     const isUpdating = updatingRoleId === user.id;
+                    const isEditingDept = editingDeptUserId === user.id;
+                    const isUpdatingDept = updatingDeptId === user.id;
                     const isPendingDelete = pendingDeleteUserId === user.id;
 
                     return (
@@ -816,8 +903,54 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           </div>
                         </td>
 
-                        <td className="py-3 px-4 text-[#486075] dark:text-[#9FB3C8]">
-                          {user.department || <span className="italic opacity-70">Non spécifié</span>}
+                        <td className="py-3 px-4">
+                          {isEditingDept ? (
+                            <div className="flex items-center gap-1.5">
+                              <select
+                                defaultValue={user.department || ''}
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    handleUpdateUserDepartment(user.id, e.target.value);
+                                  }
+                                }}
+                                disabled={isUpdatingDept}
+                                aria-label="Modifier le département"
+                                className="px-2 py-1 rounded-lg border border-[#D8E2EC] dark:border-[#94B8D6]/30 bg-white dark:bg-[#0B2438] text-xs font-semibold text-[#0B1F30] dark:text-[#F1F5F9]"
+                              >
+                                <option value="" disabled>
+                                  Choisir un pôle
+                                </option>
+                                {CABINET_DEPARTMENTS.map((dept) => (
+                                  <option key={dept} value={dept}>
+                                    {dept}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setEditingDeptUserId(null)}
+                                className="text-[10px] text-[#486075] hover:text-[#0B1F30] dark:text-[#9FB3C8] dark:hover:text-white px-1 cursor-pointer"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setEditingDeptUserId(user.id)}
+                              title="Cliquer pour attribuer un pôle métier"
+                              className="group inline-flex items-center gap-1 text-xs text-[#486075] dark:text-[#9FB3C8] hover:text-[#004266] dark:hover:text-[#7CC4EB] font-medium cursor-pointer"
+                            >
+                              <span>
+                                {user.department || (
+                                  <span className="italic opacity-70">Attribuer un pôle</span>
+                                )}
+                              </span>
+                              <span className="opacity-0 group-hover:opacity-100 text-[9px] underline">
+                                modifier
+                              </span>
+                            </button>
+                          )}
                         </td>
 
                         <td className="py-3 px-4">
@@ -830,10 +963,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 aria-label="Modifier le rôle"
                                 className="px-2 py-1 rounded-lg border border-[#D8E2EC] dark:border-[#94B8D6]/30 bg-white dark:bg-[#0B2438] text-xs font-semibold text-[#0B1F30] dark:text-[#F1F5F9]"
                               >
-                                <option value="admin">Admin</option>
-                                <option value="manager">Manager</option>
-                                <option value="member">Member</option>
-                                <option value="guest">Guest</option>
+                                <option value="admin">Administrateur</option>
+                                <option value="associe">Associé</option>
+                                <option value="manager">Employé et CM</option>
+                                <option value="member">Employé</option>
+                                <option value="stagiaire">Stagiaire</option>
                               </select>
                               <button
                                 type="button"
@@ -847,18 +981,20 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setEditingUserId(user.id)}
-                              title="Cliquer pour changer le rôle"
-                              className={`group inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md transition-all border cursor-pointer ${
+                              title="Cliquer pour attribuer un rôle"
+                              className={`group inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md transition-all border cursor-pointer whitespace-nowrap ${
                                 user.role === 'admin'
                                   ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/30'
+                                  : user.role === 'associe'
+                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/30'
                                   : user.role === 'manager'
                                   ? 'bg-[#004266]/10 text-[#004266] border-[#004266]/25 dark:bg-[#3895C9]/20 dark:text-[#7CC4EB] dark:border-[#3895C9]/30'
-                                  : user.role === 'guest'
+                                  : user.role === 'stagiaire'
                                   ? 'bg-[#FFF4E6] text-[#B85A00] border-[#F77F00]/35 dark:bg-[#F77F00]/20 dark:text-[#FFB35C] dark:border-[#F77F00]/30'
                                   : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30'
                               }`}
                             >
-                              <span>{user.role.toUpperCase()}</span>
+                              <span>{formatRoleLabel(user.role)}</span>
                               <span className="opacity-0 group-hover:opacity-100 text-[9px] underline">
                                 modifier
                               </span>
@@ -981,69 +1117,82 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <tr>
                     <th className="py-3 px-4">Fonctionnalité / Ressource</th>
                     <th className="py-3 px-4 text-center">
-                      <div className="font-bold text-purple-700 dark:text-purple-400">Admin</div>
-                      <div className="text-[10px] font-normal text-[#486075] dark:text-[#9FB3C8]">Contrôle absolu</div>
+                      <div className="font-bold text-purple-700 dark:text-purple-400">Administrateur</div>
+                      <div className="text-[10px] font-normal text-[#486075] dark:text-[#9FB3C8]">Attribution &amp; contrôle</div>
                     </th>
                     <th className="py-3 px-4 text-center">
-                      <div className="font-bold text-[#004266] dark:text-[#7CC4EB]">Manager</div>
-                      <div className="text-[10px] font-normal text-[#486075] dark:text-[#9FB3C8]">Responsable</div>
+                      <div className="font-bold text-indigo-700 dark:text-indigo-300">Associé</div>
+                      <div className="text-[10px] font-normal text-[#486075] dark:text-[#9FB3C8]">Direction de mission</div>
                     </th>
                     <th className="py-3 px-4 text-center">
-                      <div className="font-bold text-emerald-700 dark:text-emerald-400">Member</div>
-                      <div className="text-[10px] font-normal text-[#486075] dark:text-[#9FB3C8]">Opérationnel</div>
+                      <div className="font-bold text-[#004266] dark:text-[#7CC4EB]">Employé et CM</div>
+                      <div className="text-[10px] font-normal text-[#486075] dark:text-[#9FB3C8]">Chef de mission</div>
                     </th>
                     <th className="py-3 px-4 text-center">
-                      <div className="font-bold text-[#B85A00] dark:text-[#FFB35C]">Guest</div>
-                      <div className="text-[10px] font-normal text-[#486075] dark:text-[#9FB3C8]">Consultation</div>
+                      <div className="font-bold text-emerald-700 dark:text-emerald-400">Employé</div>
+                      <div className="text-[10px] font-normal text-[#486075] dark:text-[#9FB3C8]">Rôle par défaut</div>
+                    </th>
+                    <th className="py-3 px-4 text-center">
+                      <div className="font-bold text-[#B85A00] dark:text-[#FFB35C]">Stagiaire</div>
+                      <div className="text-[10px] font-normal text-[#486075] dark:text-[#9FB3C8]">Tâches personnelles</div>
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#D8E2EC] dark:divide-[#94B8D6]/15 text-[#0B1F30] dark:text-[#F1F5F9]">
                   <tr>
-                    <td className="py-3 px-4 font-semibold">Créer, éditer et planifier des tâches</td>
-                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Total</td>
-                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Total</td>
-                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Total</td>
-                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Lecture seule</td>
+                    <td className="py-3 px-4 font-semibold">Attribuer les rôles et les 4 départements</td>
+                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Oui</td>
+                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Sauf si Admin</td>
+                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
+                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
+                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
                   </tr>
                   <tr>
-                    <td className="py-3 px-4 font-semibold">Assigner des tâches à d’autres collaborateurs</td>
+                    <td className="py-3 px-4 font-semibold">Créer, éditer et planifier ses propres tâches</td>
+                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Total</td>
+                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Total</td>
+                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Total</td>
+                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Total</td>
+                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Total</td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 px-4 font-semibold">Assigner des tâches aux collaborateurs</td>
                     <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Tous</td>
                     <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Tous</td>
-                    <td className="py-3 px-4 text-center text-[#B85A00] dark:text-[#FFB35C] font-bold">Auto-assignation</td>
+                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Tous</td>
+                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
                     <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
                   </tr>
                   <tr>
                     <td className="py-3 px-4 font-semibold">Supprimer des tâches du projet</td>
                     <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Toutes</td>
-                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Toutes</td>
                     <td className="py-3 px-4 text-center text-[#B85A00] dark:text-[#FFB35C] font-bold">Ses tâches créées</td>
-                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
+                    <td className="py-3 px-4 text-center text-[#B85A00] dark:text-[#FFB35C] font-bold">Ses tâches créées</td>
+                    <td className="py-3 px-4 text-center text-[#B85A00] dark:text-[#FFB35C] font-bold">Ses tâches créées</td>
+                    <td className="py-3 px-4 text-center text-[#B85A00] dark:text-[#FFB35C] font-bold">Ses tâches créées</td>
                   </tr>
                   <tr>
-                    <td className="py-3 px-4 font-semibold">Accès à l’interface d’administration</td>
+                    <td className="py-3 px-4 font-semibold">Accès à la console d’administration</td>
                     <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Oui</td>
-                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
-                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
-                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-4 font-semibold">Modifier les rôles et droits des utilisateurs</td>
-                    <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Oui</td>
+                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Sauf si Admin</td>
                     <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
                     <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
                     <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
                   </tr>
                   <tr>
-                    <td className="py-3 px-4 font-semibold">Gérer les catégories &amp; étiquettes globales</td>
+                    <td className="py-3 px-4 font-semibold">Superviser et valider les dossiers (Revue Métier)</td>
                     <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Oui</td>
                     <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Oui</td>
                     <td className="py-3 px-4 text-center text-emerald-700 dark:text-emerald-400 font-bold">✓ Oui</td>
-                    <td className="py-3 px-4 text-center text-rose-600 dark:text-rose-400 font-bold">✕ Non</td>
+                    <td className="py-3 px-4 text-center text-[#486075] dark:text-[#9FB3C8] font-bold">Dossiers du pôle</td>
+                    <td className="py-3 px-4 text-center text-[#486075] dark:text-[#9FB3C8] font-bold">Dossiers du pôle</td>
                   </tr>
                 </tbody>
               </table>
             </div>
+            <p className="text-[11px] text-[#486075] dark:text-[#9FB3C8]">
+              Un Associé peut attribuer des rôles et accéder à la console d’administration uniquement lorsque le rôle Administrateur lui est attribué.
+            </p>
           </div>
         </div>
       )}
@@ -1247,22 +1396,27 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       onChange={(e) => setNewUserRole(e.target.value as UserRole)}
                       className="w-full px-2.5 py-2 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-[#F4F7FA] dark:bg-[#103049] text-[#0B1F30] dark:text-[#F1F5F9] font-medium focus:outline-hidden focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9]"
                     >
-                      <option value="admin">Admin (Complet)</option>
-                      <option value="manager">Manager</option>
-                      <option value="member">Membre</option>
-                      <option value="guest">Invité</option>
+                      <option value="admin">Administrateur</option>
+                      <option value="associe">Associé</option>
+                      <option value="manager">Employé et CM</option>
+                      <option value="member">Employé</option>
+                      <option value="stagiaire">Stagiaire</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block font-bold text-[#0B1F30] dark:text-[#F1F5F9] mb-1">Département</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Fiscalité"
+                    <select
                       value={newUserDept}
                       onChange={(e) => setNewUserDept(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-[#F4F7FA] dark:bg-[#103049] text-[#0B1F30] dark:text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-hidden focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9]"
-                    />
+                      className="w-full px-2.5 py-2 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-[#F4F7FA] dark:bg-[#103049] text-[#0B1F30] dark:text-[#F1F5F9] font-medium focus:outline-hidden focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9]"
+                    >
+                      {CABINET_DEPARTMENTS.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 

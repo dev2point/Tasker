@@ -6,6 +6,7 @@ import { Task } from '@/types/task';
 import { getAuthenticatedUser } from '@/lib/auth-server';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { sanitizeTaskForPostgres } from '@/lib/db/task-sanitize';
+import { canUserAssignTasks } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,7 +82,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const isAdmin = user.role === 'admin' || user.role === 'manager';
+    const isAdmin = user.role === 'admin' || user.role === 'associe' || user.role === 'manager';
 
     if (Array.isArray(clientTasks) && clientTasks.length > 0) {
       for (const t of clientTasks) {
@@ -112,7 +113,12 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        let validAssigneeId: string | null = t.assigneeId || null;
+        const userCanAssign = canUserAssignTasks(user);
+        let validAssigneeId: string | null = userCanAssign
+          ? t.assigneeId || null
+          : existing
+          ? existing.assigneeId
+          : null;
         if (validAssigneeId) {
           const assigneeExists = await db
             .select({ id: users.id })
