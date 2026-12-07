@@ -134,6 +134,85 @@ export function readFallbackUsers() {
   }));
 }
 
+export function createFallbackUser(userRecord: {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  department?: string;
+  pole?: string;
+  grade?: string;
+  status?: string;
+}) {
+  const db = readDb();
+  if (!Array.isArray(db.user)) db.user = [];
+  const nowIso = new Date().toISOString();
+  db.user.push({
+    ...userRecord,
+    emailVerified: false,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  });
+  writeDb(db);
+}
+
+export function updateFallbackUser(
+  userId: string,
+  updates: Record<string, unknown>
+): boolean {
+  const db = readDb();
+  if (!Array.isArray(db.user)) return false;
+  const idx = db.user.findIndex((u: any) => u?.id === userId);
+  if (idx === -1) return false;
+  db.user[idx] = {
+    ...db.user[idx],
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  };
+  writeDb(db);
+  return true;
+}
+
+export function bulkUpdateFallbackUsersRole(
+  userIds: string[],
+  newRole: string
+): number {
+  const db = readDb();
+  if (!Array.isArray(db.user) || userIds.length === 0) return 0;
+  const targetSet = new Set(userIds);
+  const nowIso = new Date().toISOString();
+  let updatedCount = 0;
+
+  db.user = db.user.map((u: any) => {
+    if (u?.id && targetSet.has(u.id)) {
+      updatedCount += 1;
+      return {
+        ...u,
+        role: newRole,
+        updatedAt: nowIso,
+      };
+    }
+    return u;
+  });
+
+  if (updatedCount > 0) {
+    writeDb(db);
+  }
+  return updatedCount;
+}
+
+export function deleteFallbackUser(userId: string): boolean {
+  const db = readDb();
+  if (!Array.isArray(db.user)) return false;
+  const before = db.user.length;
+  db.user = db.user.filter((u: any) => u?.id !== userId);
+  if (db.user.length !== before) {
+    writeDb(db);
+    return true;
+  }
+  return false;
+}
+
 export function adminResetFallbackUserPassword(
   userId: string,
   hashedPassword: string,

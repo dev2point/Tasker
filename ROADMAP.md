@@ -66,6 +66,7 @@ Ce document répertorie l'état d'avancement du projet ainsi que la liste exhaus
 
 ## 🔮 Évolutions Futures Planifiées (Prochaines Versions)
 
+- [ ] **Section « Performances du Personnel » (Onglet Statistiques)** : Sous-vue analytique dédiée (vue globale cabinet/pôles et fiche individuelle par collaborateur) avec graphiques d’évolution, ponctualité, délais de traitement, taux de validation directe en Revue Métier et filtrage confidentiel selon le rôle (voir `docs/progression/04-metriques-kpis-et-benchmark.md`).
 - [ ] **Notifications Push Web & Mobile** : Alertes en temps réel même lorsque l'application est en arrière-plan (PWA).
 - [ ] **Automatisations Personnalisées & Règles Métier** : Règles d'affectation automatique de dossiers/tâches selon des déclencheurs métier (ex. seuils, clôture fiscale).
 - [ ] **Synchronisation Calendriers Externes** : Intégration bidirectionnelle Google Calendar via OAuth Workspace.

@@ -1,16 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDrizzleDb, isDatabaseConfigured, ensureDatabaseTables } from '@/lib/db/pg';
 import { user as userTable } from '@/src/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { User, UserRole } from '@/types/user';
 import { getAuthenticatedUser } from '@/lib/auth-server';
-import { readFallbackUsers } from '@/lib/auth';
+import {
+  bulkUpdateFallbackUsersRole,
+  createFallbackUser,
+  deleteFallbackUser,
+  readFallbackUsers,
+  updateFallbackUser,
+} from '@/lib/auth';
 import {
   ALLOWED_USER_ROLES,
   CABINET_DEPARTMENTS,
   canUserManageRoles,
   normalizeCabinetDepartment,
   normalizeUserRole,
+  partitionBulkRoleTargets,
 } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
@@ -139,6 +146,17 @@ export async function POST(req: NextRequest) {
         grade: newUser.grade,
         status: newUser.status,
       });
+    } else {
+      createFallbackUser({
+        id: newUser.id,
+        name: newUser.name,
+        email: newUser.email,
+        role: newUser.role,
+        department: newUser.department,
+        pole: newUser.pole,
+        grade: newUser.grade,
+        status: newUser.status,
+      });
     }
 
     return NextResponse.json({ success: true, user: newUser });
@@ -206,7 +224,7 @@ export async function PUT(req: NextRequest) {
     const db = getDrizzleDb();
     if (db && isDatabaseConfigured()) {
       await ensureDatabaseTables();
-      const updateData: Record<string, any> = { updatedAt: new Date() };
+      const updateData: Record<string, unknown> = { updatedAt: new Date() };
       if (role) updateData.role = role;
       if (validatedDepartment !== undefined) updateData.department = validatedDepartment;
       if (pole !== undefined) updateData.pole = pole;
@@ -215,6 +233,15 @@ export async function PUT(req: NextRequest) {
       if (name) updateData.name = name;
 
       await db.update(userTable).set(updateData).where(eq(userTable.id, id));
+    } else {
+      const updateData: Record<string, unknown> = {};
+      if (role) updateData.role = role;
+      if (validatedDepartment !== undefined) updateData.department = validatedDepartment;
+      if (pole !== undefined) updateData.pole = pole;
+      if (grade !== undefined) updateData.grade = grade;
+      if (status) updateData.status = status;
+      if (name) updateData.name = name;
+      updateFallbackUser(String(id), updateData);
     }
 
     return NextResponse.json({
@@ -228,6 +255,86 @@ export async function PUT(req: NextRequest) {
         status,
         name,
       },
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Erreur serveur' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const authSessionUser = await getAuthenticatedUser(req);
+  if (!authSessionUser) {
+    return NextResponse.json(
+      { error: 'Non autorisé. Veuillez vous authentifier.' },
+      { status: 401 }
+    );
+  }
+
+  if (!canUserManageRoles(authSessionUser)) {
+    return NextResponse.json(
+      { error: 'Accès interdit. Seul un administrateur peut attribuer des rôles en masse.' },
+      { status: 403 }
+    );
+  }
+
+  try {
+    const body = await req.json();
+    const { ids, role } = body ?? {};
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return NextResponse.json(
+        { error: 'Veuillez sélectionner au moins un utilisateur.' },
+        { status: 400 }
+      );
+    }
+
+    if (ids.length > 500) {
+      return NextResponse.json(
+        { error: 'Nombre maximal de comptes par opération dépassé (500).' },
+        { status: 400 }
+      );
+    }
+
+    if (!role || !ALLOWED_USER_ROLES.includes(role)) {
+      return NextResponse.json({ error: 'Rôle invalide spécifié.' }, { status: 400 });
+    }
+
+    const { targetIds, excludedSelf } = partitionBulkRoleTargets(ids, authSessionUser.id);
+    if (targetIds.length === 0) {
+      return NextResponse.json(
+        {
+          error: excludedSelf
+            ? 'Votre compte administrateur actif est automatiquement protégé. Sélectionnez d’autres collaborateurs.'
+            : 'Aucun identifiant utilisateur valide fourni.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const db = getDrizzleDb();
+    let updatedCount = 0;
+
+    if (db && isDatabaseConfigured()) {
+      await ensureDatabaseTables();
+      const updatedRows = await db
+        .update(userTable)
+        .set({ role, updatedAt: new Date() })
+        .where(inArray(userTable.id, targetIds))
+        .returning({ id: userTable.id });
+      updatedCount = updatedRows.length;
+    } else {
+      updatedCount = bulkUpdateFallbackUsersRole(targetIds, role);
+    }
+
+    return NextResponse.json({
+      success: true,
+      role,
+      updatedCount,
+      updatedIds: targetIds,
+      excludedSelf,
     });
   } catch (error) {
     return NextResponse.json(
@@ -261,10 +368,19 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'ID utilisateur requis' }, { status: 400 });
     }
 
+    if (id === authSessionUser.id) {
+      return NextResponse.json(
+        { error: 'Votre compte administrateur actif ne peut pas être supprimé.' },
+        { status: 400 }
+      );
+    }
+
     const db = getDrizzleDb();
     if (db && isDatabaseConfigured()) {
       await ensureDatabaseTables();
       await db.delete(userTable).where(eq(userTable.id, id));
+    } else {
+      deleteFallbackUser(id);
     }
 
     return NextResponse.json({ success: true });

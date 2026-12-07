@@ -19,6 +19,7 @@ import {
   EyeOff,
   Copy,
   Check,
+  Minus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -26,7 +27,12 @@ import { ModalPortal } from '@/components/ui/ModalPortal';
 import { User, UserRole } from '@/types/user';
 import { Task, Category } from '@/types/task';
 import { soundManager } from '@/lib/sound';
-import { CABINET_DEPARTMENTS, formatRoleLabel } from '@/lib/rbac';
+import {
+  ALLOWED_USER_ROLES,
+  CABINET_DEPARTMENTS,
+  formatRoleLabel,
+  partitionBulkRoleTargets,
+} from '@/lib/rbac';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthIndicator';
 import {
@@ -82,10 +88,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
 
-  const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
-  const [editingDeptUserId, setEditingDeptUserId] = useState<string | null>(null);
   const [updatingDeptId, setUpdatingDeptId] = useState<string | null>(null);
+
+  // Multi-select & bulk role attribution state
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [bulkTargetRole, setBulkTargetRole] = useState<UserRole>('member');
+  const [isApplyingBulkRole, setIsApplyingBulkRole] = useState(false);
 
   // Admin password reset modal state
   const [resetTargetUser, setResetTargetUser] = useState<User | null>(null);
@@ -125,6 +134,22 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
+  const getAdminRequestHeaders = (includeJson = true): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    if (includeJson) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        const bearerToken = localStorage.getItem('planit_auth_token');
+        if (bearerToken) {
+          headers.Authorization = `Bearer ${bearerToken}`;
+        }
+      } catch {}
+    }
+    return headers;
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUserName.trim() || !newUserEmail.trim()) return;
@@ -135,7 +160,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
     try {
       const res = await fetch('/api/users', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminRequestHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({
           name: newUserName.trim(),
           email: newUserEmail.trim(),
@@ -167,12 +193,21 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const handleUpdateUserRole = async (userId: string, newRole: UserRole) => {
+    if (currentUser?.id === userId && newRole !== 'admin') {
+      setUserActionMessage({
+        type: 'error',
+        text: 'Votre compte administrateur actif est automatiquement protégé.',
+      });
+      return;
+    }
+
     setUpdatingRoleId(userId);
     setUserActionMessage(null);
     try {
       const res = await fetch('/api/users', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminRequestHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ id: userId, role: newRole }),
       });
       const data = await res.json().catch(() => ({}));
@@ -197,17 +232,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
       });
     } finally {
       setUpdatingRoleId(null);
-      setEditingUserId(null);
     }
   };
 
   const handleUpdateUserDepartment = async (userId: string, newDepartment: string) => {
+    if (!newDepartment) return;
     setUpdatingDeptId(userId);
     setUserActionMessage(null);
     try {
       const res = await fetch('/api/users', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminRequestHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ id: userId, department: newDepartment }),
       });
       const data = await res.json().catch(() => ({}));
@@ -232,7 +268,53 @@ export const AdminView: React.FC<AdminViewProps> = ({
       });
     } finally {
       setUpdatingDeptId(null);
-      setEditingDeptUserId(null);
+    }
+  };
+
+  const handleBulkUpdateRole = async () => {
+    const { targetIds } = partitionBulkRoleTargets(selectedUserIds, currentUser?.id);
+    if (targetIds.length === 0) {
+      setUserActionMessage({
+        type: 'error',
+        text: 'Sélectionnez au moins un collaborateur autre que votre compte administrateur actif.',
+      });
+      return;
+    }
+
+    setIsApplyingBulkRole(true);
+    setUserActionMessage(null);
+    try {
+      const res = await fetch('/api/users', {
+        method: 'PATCH',
+        headers: getAdminRequestHeaders(true),
+        credentials: 'include',
+        body: JSON.stringify({ ids: targetIds, role: bulkTargetRole }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok) {
+        soundManager.playClickSound();
+        await onRefreshUsers();
+        setSelectedUserIds([]);
+        const count = typeof data?.updatedCount === 'number' ? data.updatedCount : targetIds.length;
+        setUserActionMessage({
+          type: 'success',
+          text: `Rôle « ${formatRoleLabel(bulkTargetRole)} » attribué à ${count} utilisateur${count > 1 ? 's' : ''}.`,
+        });
+      } else {
+        setUserActionMessage({
+          type: 'error',
+          text: data?.error || 'Impossible d’appliquer le rôle à la sélection.',
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      setUserActionMessage({
+        type: 'error',
+        text: 'Erreur de communication avec le serveur.',
+      });
+    } finally {
+      setIsApplyingBulkRole(false);
     }
   };
 
@@ -243,12 +325,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
 
     try {
-      const res = await fetch(`/api/users?id=${userId}`, {
+      const res = await fetch(`/api/users?id=${encodeURIComponent(userId)}`, {
         method: 'DELETE',
+        headers: getAdminRequestHeaders(false),
+        credentials: 'include',
       });
       if (res.ok) {
         soundManager.playClickSound();
         setPendingDeleteUserId(null);
+        setSelectedUserIds((prev) => prev.filter((id) => id !== userId));
         await onRefreshUsers();
         setUserActionMessage({ type: 'success', text: `Utilisateur ${userName} retiré de l’équipe.` });
       }
@@ -787,310 +872,499 @@ export const AdminView: React.FC<AdminViewProps> = ({
       )}
 
       {/* SECTION 2: USERS MANAGEMENT */}
-      {activeSection === 'users' && (
-        <div className="bg-white dark:bg-[#0B2438] rounded-2xl border border-[#D8E2EC] dark:border-[#94B8D6]/20 shadow-sm overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-[#D8E2EC] dark:border-[#94B8D6]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F4F7FA] dark:bg-[#103049]/50">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="w-4 h-4 text-[#64748B] dark:text-[#9FB3C8] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher par nom, email ou département..."
-                className="w-full pl-9 pr-4 py-1.5 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-white dark:bg-[#0B2438] text-xs text-[#0B1F30] dark:text-[#F1F5F9] placeholder:text-[#64748B] dark:placeholder:text-[#9FB3C8]/70 focus:outline-hidden focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9]"
-              />
-            </div>
+      {activeSection === 'users' && (() => {
+        const teamUserIdSet = new Set(teamUsers.map((u) => u.id));
+        const activeSelectedIds = selectedUserIds.filter(
+          (id) => id !== currentUser?.id && teamUserIdSet.has(id)
+        );
+        const activeSelectedSet = new Set(activeSelectedIds);
+        const selectableFilteredUsers = filteredUsers.filter((u) => u.id !== currentUser?.id);
+        const selectedInFilteredCount = selectableFilteredUsers.filter((u) =>
+          activeSelectedSet.has(u.id)
+        ).length;
+        const allFilteredSelected =
+          selectableFilteredUsers.length > 0 &&
+          selectedInFilteredCount === selectableFilteredUsers.length;
+        const someFilteredSelected =
+          selectedInFilteredCount > 0 &&
+          selectedInFilteredCount < selectableFilteredUsers.length;
 
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 bg-white dark:bg-[#0B2438] border border-[#D8E2EC] dark:border-[#94B8D6]/25 rounded-xl px-2.5 py-1 text-xs">
-                <Filter className="w-3.5 h-3.5 text-[#004266] dark:text-[#3895C9]" />
-                <select
-                  value={roleFilter}
-                  onChange={(e) => setRoleFilter(e.target.value)}
-                  aria-label="Filtrer par rôle"
-                  className="bg-transparent text-xs font-semibold text-[#0B1F30] dark:text-[#F1F5F9] focus:outline-hidden"
-                >
-                  <option value="all" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Tous les rôles</option>
-                  <option value="admin" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Administrateurs</option>
-                  <option value="associe" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Associés</option>
-                  <option value="manager" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Employés et CM</option>
-                  <option value="member" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Employés</option>
-                  <option value="stagiaire" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Stagiaires</option>
-                </select>
+        const toggleUserSelection = (userId: string) => {
+          if (userId === currentUser?.id) return;
+          setSelectedUserIds((prev) =>
+            prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+          );
+        };
+
+        const toggleSelectAllFiltered = () => {
+          const selectableIds = selectableFilteredUsers.map((u) => u.id);
+          if (selectableIds.length === 0) return;
+
+          if (allFilteredSelected) {
+            const toRemove = new Set(selectableIds);
+            setSelectedUserIds((prev) => prev.filter((id) => !toRemove.has(id)));
+          } else {
+            setSelectedUserIds((prev) => {
+              const merged = new Set(prev);
+              selectableIds.forEach((id) => merged.add(id));
+              if (currentUser?.id) merged.delete(currentUser.id);
+              return Array.from(merged);
+            });
+          }
+        };
+
+        const roleFilterTabs: Array<{ key: string; label: string; count: number }> = [
+          { key: 'all', label: 'Tous', count: teamUsers.length },
+          { key: 'admin', label: 'Administrateurs', count: stats.adminsCount },
+          { key: 'associe', label: 'Associés', count: stats.associesCount },
+          { key: 'manager', label: 'Employés et CM', count: stats.managersCount },
+          { key: 'member', label: 'Employés', count: stats.membersCount },
+          { key: 'stagiaire', label: 'Stagiaires', count: stats.stagiairesCount },
+        ];
+
+        const getRoleSelectTone = (role: UserRole) => {
+          switch (role) {
+            case 'admin':
+              return 'bg-purple-50 text-purple-800 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/35';
+            case 'associe':
+              return 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/35';
+            case 'manager':
+              return 'bg-[#004266]/10 text-[#004266] border-[#004266]/25 dark:bg-[#3895C9]/15 dark:text-[#7CC4EB] dark:border-[#3895C9]/35';
+            case 'stagiaire':
+              return 'bg-[#FFF4E6] text-[#B85A00] border-[#F77F00]/35 dark:bg-[#F77F00]/15 dark:text-[#FFB35C] dark:border-[#F77F00]/35';
+            case 'member':
+            default:
+              return 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/35';
+          }
+        };
+
+        return (
+          <div className="bg-white dark:bg-[#0B2438] rounded-2xl border border-[#D8E2EC] dark:border-[#94B8D6]/20 shadow-sm overflow-hidden">
+            {/* Role management header & quick role filter */}
+            <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-[#D8E2EC] dark:border-[#94B8D6]/20 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-[#0B1F30] dark:text-[#F1F5F9] flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-[#004266] dark:text-[#7CC4EB]" />
+                  <span>Annuaire &amp; Attribution des Rôles</span>
+                </h2>
+                <p className="text-[11px] text-[#486075] dark:text-[#9FB3C8] mt-0.5">
+                  Modifiez directement le rôle et le département de chaque membre ou sélectionnez plusieurs comptes pour une attribution groupée.
+                </p>
               </div>
 
-              {departments.length > 0 && (
+              <div
+                role="tablist"
+                aria-label="Filtrer par rôle"
+                className="flex items-center gap-1 p-1 bg-[#F4F7FA] dark:bg-[#061826] border border-[#D8E2EC] dark:border-[#94B8D6]/20 rounded-xl overflow-x-auto custom-scrollbar"
+              >
+                {roleFilterTabs.map((tab) => {
+                  const isActive = roleFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setRoleFilter(tab.key)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                        isActive
+                          ? 'bg-white dark:bg-[#103049] text-[#004266] dark:text-white shadow-xs border border-[#D8E2EC] dark:border-[#94B8D6]/30'
+                          : 'text-[#486075] dark:text-[#9FB3C8] hover:text-[#0B1F30] dark:hover:text-white'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="tabular-nums text-[10px] opacity-80">{tab.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Search, secondary filters & Add User */}
+            <div className="p-4 sm:p-5 border-b border-[#D8E2EC] dark:border-[#94B8D6]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F4F7FA] dark:bg-[#103049]/50">
+              <div className="relative flex-1 max-w-sm">
+                <Search className="w-4 h-4 text-[#64748B] dark:text-[#9FB3C8] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Rechercher par nom, email ou département..."
+                  className="w-full pl-9 pr-4 py-1.5 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/25 bg-white dark:bg-[#0B2438] text-xs text-[#0B1F30] dark:text-[#F1F5F9] placeholder:text-[#64748B] dark:placeholder:text-[#9FB3C8]/70 focus:outline-hidden focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5 bg-white dark:bg-[#0B2438] border border-[#D8E2EC] dark:border-[#94B8D6]/25 rounded-xl px-2.5 py-1 text-xs">
+                  <Filter className="w-3.5 h-3.5 text-[#004266] dark:text-[#3895C9]" />
                   <select
-                    value={departmentFilter}
-                    onChange={(e) => setDepartmentFilter(e.target.value)}
-                    aria-label="Filtrer par département"
+                    value={roleFilter}
+                    onChange={(e) => setRoleFilter(e.target.value)}
+                    aria-label="Filtrer par rôle"
                     className="bg-transparent text-xs font-semibold text-[#0B1F30] dark:text-[#F1F5F9] focus:outline-hidden"
                   >
-                    <option value="all" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Tous départements</option>
-                    {departments.map((dept) => (
-                      <option key={dept} value={dept} className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">
-                        {dept}
+                    <option value="all" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Tous les rôles</option>
+                    <option value="admin" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Administrateurs</option>
+                    <option value="associe" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Associés</option>
+                    <option value="manager" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Employés et CM</option>
+                    <option value="member" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Employés</option>
+                    <option value="stagiaire" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Stagiaires</option>
+                  </select>
+                </div>
+
+                {departments.length > 0 && (
+                  <div className="flex items-center gap-1.5 bg-white dark:bg-[#0B2438] border border-[#D8E2EC] dark:border-[#94B8D6]/25 rounded-xl px-2.5 py-1 text-xs">
+                    <select
+                      value={departmentFilter}
+                      onChange={(e) => setDepartmentFilter(e.target.value)}
+                      aria-label="Filtrer par département"
+                      className="bg-transparent text-xs font-semibold text-[#0B1F30] dark:text-[#F1F5F9] focus:outline-hidden"
+                    >
+                      <option value="all" className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">Tous départements</option>
+                      {departments.map((dept) => (
+                        <option key={dept} value={dept} className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]">
+                          {dept}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <Button
+                  variant="accent"
+                  size="sm"
+                  onClick={() => setShowAddUserModal(true)}
+                  className="gap-1.5 text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Ajouter</span>
+                </Button>
+              </div>
+            </div>
+
+            {/* Contextual Bulk Role Attribution Bar */}
+            {activeSelectedIds.length > 0 && (
+              <div
+                role="region"
+                aria-label="Actions groupées sur les utilisateurs sélectionnés"
+                className="px-4 sm:px-5 py-3 border-b border-[#004266]/20 dark:border-[#3895C9]/30 bg-[#004266]/6 dark:bg-[#3895C9]/12 flex flex-col md:flex-row md:items-center justify-between gap-3 animate-in fade-in duration-150"
+              >
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#004266] dark:bg-[#3895C9] text-white dark:text-[#061826] text-[11px] font-bold tabular-nums shrink-0">
+                    {activeSelectedIds.length}
+                  </span>
+                  <div className="text-xs">
+                    <span className="font-bold text-[#0B1F30] dark:text-[#F1F5F9]">
+                      {activeSelectedIds.length} utilisateur{activeSelectedIds.length > 1 ? 's' : ''} sélectionné{activeSelectedIds.length > 1 ? 's' : ''}
+                    </span>
+                    <span className="text-[#486075] dark:text-[#9FB3C8] ml-2">
+                      · Votre compte administrateur actif reste protégé
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <label
+                    htmlFor="bulk-role-select"
+                    className="text-[11px] font-semibold text-[#0B1F30] dark:text-[#F1F5F9] whitespace-nowrap"
+                  >
+                    Attribuer le rôle :
+                  </label>
+                  <select
+                    id="bulk-role-select"
+                    value={bulkTargetRole}
+                    onChange={(e) => setBulkTargetRole(e.target.value as UserRole)}
+                    disabled={isApplyingBulkRole}
+                    className="px-2.5 py-1.5 rounded-xl border border-[#D8E2EC] dark:border-[#94B8D6]/30 bg-white dark:bg-[#0B2438] text-xs font-semibold text-[#0B1F30] dark:text-[#F1F5F9] focus:outline-hidden focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9]"
+                  >
+                    {ALLOWED_USER_ROLES.map((roleKey) => (
+                      <option key={roleKey} value={roleKey}>
+                        {formatRoleLabel(roleKey)}
                       </option>
                     ))}
                   </select>
+
+                  <Button
+                    type="button"
+                    variant="accent"
+                    size="sm"
+                    onClick={handleBulkUpdateRole}
+                    disabled={isApplyingBulkRole}
+                    className="text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {isApplyingBulkRole ? 'Attribution...' : 'Appliquer le rôle'}
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedUserIds([])}
+                    disabled={isApplyingBulkRole}
+                    className="text-xs text-[#486075] dark:text-[#9FB3C8] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Désélectionner
+                  </Button>
                 </div>
-              )}
+              </div>
+            )}
 
-              <Button
-                variant="accent"
-                size="sm"
-                onClick={() => setShowAddUserModal(true)}
-                className="gap-1.5 text-xs font-bold shrink-0 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Ajouter</span>
-              </Button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#EDF2F7] dark:bg-[#103049] text-[#004266] dark:text-[#7CC4EB] font-bold border-b border-[#D8E2EC] dark:border-[#94B8D6]/20">
-                <tr>
-                  <th className="py-3 px-4">Utilisateur</th>
-                  <th className="py-3 px-4">Département</th>
-                  <th className="py-3 px-4">Rôle</th>
-                  <th className="py-3 px-4 text-center">Tâches assignées</th>
-                  <th className="py-3 px-4 text-center">Statut</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#D8E2EC] dark:divide-[#94B8D6]/15 text-[#0B1F30] dark:text-[#F1F5F9]">
-                {filteredUsers.length === 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#EDF2F7] dark:bg-[#103049] text-[#004266] dark:text-[#7CC4EB] font-bold border-b border-[#D8E2EC] dark:border-[#94B8D6]/20">
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-[#486075] dark:text-[#9FB3C8]">
-                      <Users className="w-8 h-8 text-[#64748B] mx-auto mb-2" />
-                      <p className="font-semibold text-[#0B1F30] dark:text-[#F1F5F9]">Aucun utilisateur correspondant trouvé</p>
-                      <p className="text-[11px] mt-1">
-                        Modifiez vos critères de recherche ou ajoutez un nouveau membre.
-                      </p>
-                    </td>
+                    <th className="py-3 pl-4 pr-2 w-11 text-center">
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={
+                          allFilteredSelected ? 'true' : someFilteredSelected ? 'mixed' : 'false'
+                        }
+                        aria-label="Tout sélectionner"
+                        title={
+                          selectableFilteredUsers.length === 0
+                            ? 'Aucun autre compte sélectionnable'
+                            : allFilteredSelected
+                            ? 'Tout désélectionner'
+                            : 'Tout sélectionner (hors votre compte)'
+                        }
+                        disabled={selectableFilteredUsers.length === 0}
+                        onClick={toggleSelectAllFiltered}
+                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#004266] dark:focus-visible:ring-[#3895C9] ${
+                          selectableFilteredUsers.length === 0
+                            ? 'border-[#CBD5E1] dark:border-[#94B8D6]/25 opacity-40 cursor-not-allowed'
+                            : allFilteredSelected || someFilteredSelected
+                            ? 'bg-[#004266] border-[#004266] text-white dark:bg-[#3895C9] dark:border-[#3895C9] dark:text-[#061826] cursor-pointer'
+                            : 'bg-white dark:bg-[#0B2438] border-[#94A3B8] dark:border-[#94B8D6]/50 hover:border-[#004266] dark:hover:border-[#3895C9] cursor-pointer'
+                        }`}
+                      >
+                        {allFilteredSelected ? (
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        ) : someFilteredSelected ? (
+                          <Minus className="w-3 h-3 stroke-[3]" />
+                        ) : null}
+                      </button>
+                    </th>
+                    <th className="py-3 px-4">Utilisateur</th>
+                    <th className="py-3 px-4">Département</th>
+                    <th className="py-3 px-4">Rôle attribué</th>
+                    <th className="py-3 px-4 text-center">Tâches assignées</th>
+                    <th className="py-3 px-4 text-center">Statut</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
-                ) : (
-                  filteredUsers.map((user) => {
-                    const isCurrent = currentUser?.id === user.id;
-                    const assignedTasksCount = tasks.filter((t) => t.assigneeId === user.id).length;
-                    const isEditingRole = editingUserId === user.id;
-                    const isUpdating = updatingRoleId === user.id;
-                    const isEditingDept = editingDeptUserId === user.id;
-                    const isUpdatingDept = updatingDeptId === user.id;
-                    const isPendingDelete = pendingDeleteUserId === user.id;
+                </thead>
+                <tbody className="divide-y divide-[#D8E2EC] dark:divide-[#94B8D6]/15 text-[#0B1F30] dark:text-[#F1F5F9]">
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-[#486075] dark:text-[#9FB3C8]">
+                        <Users className="w-8 h-8 text-[#64748B] mx-auto mb-2" />
+                        <p className="font-semibold text-[#0B1F30] dark:text-[#F1F5F9]">Aucun utilisateur correspondant trouvé</p>
+                        <p className="text-[11px] mt-1">
+                          Modifiez vos critères de recherche ou ajoutez un nouveau membre.
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredUsers.map((user) => {
+                      const isCurrent = currentUser?.id === user.id;
+                      const isSelected = !isCurrent && activeSelectedSet.has(user.id);
+                      const assignedTasksCount = tasks.filter((t) => t.assigneeId === user.id).length;
+                      const isUpdating = updatingRoleId === user.id;
+                      const isUpdatingDept = updatingDeptId === user.id;
+                      const isPendingDelete = pendingDeleteUserId === user.id;
 
-                    return (
-                      <tr key={user.id} className="hover:bg-[#F4F7FA] dark:hover:bg-[#103049]/60 transition-colors">
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-[#004266] dark:bg-[#3895C9] text-white dark:text-[#061826] font-black text-xs flex items-center justify-center uppercase shrink-0 shadow-xs">
-                              {user.name.slice(0, 2)}
-                            </div>
-                            <div>
-                              <div className="font-bold text-[#0B1F30] dark:text-[#F1F5F9] flex items-center gap-1.5">
-                                <span>{user.name}</span>
-                                {isCurrent && (
-                                  <Badge variant="apricot" className="text-[9px] py-0 px-1 font-bold">
-                                    Vous
-                                  </Badge>
-                                )}
+                      return (
+                        <tr
+                          key={user.id}
+                          className={`transition-colors ${
+                            isSelected
+                              ? 'bg-[#004266]/6 dark:bg-[#3895C9]/12'
+                              : 'hover:bg-[#F4F7FA] dark:hover:bg-[#103049]/60'
+                          }`}
+                        >
+                          <td className="py-3 pl-4 pr-2 text-center">
+                            {isCurrent ? (
+                              <span
+                                title="Votre compte administrateur actif est automatiquement protégé"
+                                aria-label="Compte administrateur actif protégé"
+                                className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/35"
+                              >
+                                <Lock className="w-3 h-3" />
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={isSelected}
+                                aria-label={`Sélectionner ${user.name}`}
+                                onClick={() => toggleUserSelection(user.id)}
+                                className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#004266] dark:focus-visible:ring-[#3895C9] cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-[#004266] border-[#004266] text-white dark:bg-[#3895C9] dark:border-[#3895C9] dark:text-[#061826] shadow-xs'
+                                    : 'bg-white dark:bg-[#0B2438] border-[#94A3B8] dark:border-[#94B8D6]/50 hover:border-[#004266] dark:hover:border-[#3895C9]'
+                                }`}
+                              >
+                                {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                              </button>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-9 h-9 rounded-full bg-[#004266] dark:bg-[#3895C9] text-white dark:text-[#061826] font-black text-xs flex items-center justify-center uppercase shrink-0 shadow-xs">
+                                {user.name.slice(0, 2)}
                               </div>
-                              <div className="text-[11px] text-[#486075] dark:text-[#9FB3C8]">{user.email}</div>
+                              <div>
+                                <div className="font-bold text-[#0B1F30] dark:text-[#F1F5F9] flex items-center gap-1.5">
+                                  <span>{user.name}</span>
+                                  {isCurrent && (
+                                    <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300">
+                                      · Vous (Protégé)
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-[#486075] dark:text-[#9FB3C8]">{user.email}</div>
+                              </div>
                             </div>
-                          </div>
-                        </td>
+                          </td>
 
-                        <td className="py-3 px-4">
-                          {isEditingDept ? (
-                            <div className="flex items-center gap-1.5">
-                              <select
-                                defaultValue={user.department || ''}
-                                onChange={(e) => {
-                                  if (e.target.value) {
-                                    handleUpdateUserDepartment(user.id, e.target.value);
-                                  }
-                                }}
-                                disabled={isUpdatingDept}
-                                aria-label="Modifier le département"
-                                className="px-2 py-1 rounded-lg border border-[#D8E2EC] dark:border-[#94B8D6]/30 bg-white dark:bg-[#0B2438] text-xs font-semibold text-[#0B1F30] dark:text-[#F1F5F9]"
-                              >
-                                <option value="" disabled>
-                                  Choisir un pôle
-                                </option>
-                                {CABINET_DEPARTMENTS.map((dept) => (
-                                  <option key={dept} value={dept}>
-                                    {dept}
-                                  </option>
-                                ))}
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() => setEditingDeptUserId(null)}
-                                className="text-[10px] text-[#486075] hover:text-[#0B1F30] dark:text-[#9FB3C8] dark:hover:text-white px-1 cursor-pointer"
-                              >
-                                Annuler
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setEditingDeptUserId(user.id)}
-                              title="Cliquer pour attribuer un pôle métier"
-                              className="group inline-flex items-center gap-1 text-xs text-[#486075] dark:text-[#9FB3C8] hover:text-[#004266] dark:hover:text-[#7CC4EB] font-medium cursor-pointer"
+                          <td className="py-3 px-4">
+                            <select
+                              value={user.department || ''}
+                              onChange={(e) => handleUpdateUserDepartment(user.id, e.target.value)}
+                              disabled={isUpdatingDept}
+                              aria-label={`Département de ${user.name}`}
+                              className="px-2.5 py-1.5 rounded-lg border border-[#D8E2EC] dark:border-[#94B8D6]/30 bg-white dark:bg-[#0B2438] text-xs font-medium text-[#0B1F30] dark:text-[#F1F5F9] focus:outline-hidden focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9] cursor-pointer disabled:opacity-60"
                             >
-                              <span>
-                                {user.department || (
-                                  <span className="italic opacity-70">Attribuer un pôle</span>
-                                )}
-                              </span>
-                              <span className="opacity-0 group-hover:opacity-100 text-[9px] underline">
-                                modifier
-                              </span>
-                            </button>
-                          )}
-                        </td>
+                              <option value="" disabled>
+                                Attribuer un pôle
+                              </option>
+                              {CABINET_DEPARTMENTS.map((dept) => (
+                                <option key={dept} value={dept}>
+                                  {dept}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
 
-                        <td className="py-3 px-4">
-                          {isEditingRole ? (
-                            <div className="flex items-center gap-1.5">
-                              <select
-                                defaultValue={user.role}
-                                onChange={(e) => handleUpdateUserRole(user.id, e.target.value as UserRole)}
-                                disabled={isUpdating}
-                                aria-label="Modifier le rôle"
-                                className="px-2 py-1 rounded-lg border border-[#D8E2EC] dark:border-[#94B8D6]/30 bg-white dark:bg-[#0B2438] text-xs font-semibold text-[#0B1F30] dark:text-[#F1F5F9]"
-                              >
-                                <option value="admin">Administrateur</option>
-                                <option value="associe">Associé</option>
-                                <option value="manager">Employé et CM</option>
-                                <option value="member">Employé</option>
-                                <option value="stagiaire">Stagiaire</option>
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() => setEditingUserId(null)}
-                                className="text-[10px] text-[#486075] hover:text-[#0B1F30] dark:text-[#9FB3C8] dark:hover:text-white px-1 cursor-pointer"
-                              >
-                                Annuler
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setEditingUserId(user.id)}
-                              title="Cliquer pour attribuer un rôle"
-                              className={`group inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md transition-all border cursor-pointer whitespace-nowrap ${
-                                user.role === 'admin'
-                                  ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/30'
-                                  : user.role === 'associe'
-                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/30'
-                                  : user.role === 'manager'
-                                  ? 'bg-[#004266]/10 text-[#004266] border-[#004266]/25 dark:bg-[#3895C9]/20 dark:text-[#7CC4EB] dark:border-[#3895C9]/30'
-                                  : user.role === 'stagiaire'
-                                  ? 'bg-[#FFF4E6] text-[#B85A00] border-[#F77F00]/35 dark:bg-[#F77F00]/20 dark:text-[#FFB35C] dark:border-[#F77F00]/30'
-                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30'
+                          <td className="py-3 px-4">
+                            <select
+                              value={user.role}
+                              onChange={(e) => handleUpdateUserRole(user.id, e.target.value as UserRole)}
+                              disabled={isCurrent || isUpdating}
+                              title={
+                                isCurrent
+                                  ? 'Votre rôle administrateur actif est automatiquement protégé'
+                                  : `Modifier le rôle de ${user.name}`
+                              }
+                              aria-label={`Rôle de ${user.name}`}
+                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-[#004266] dark:focus:ring-[#3895C9] transition-colors ${
+                                getRoleSelectTone(user.role)
+                              } ${
+                                isCurrent || isUpdating ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'
                               }`}
                             >
-                              <span>{formatRoleLabel(user.role)}</span>
-                              <span className="opacity-0 group-hover:opacity-100 text-[9px] underline">
-                                modifier
-                              </span>
-                            </button>
-                          )}
-                        </td>
+                              {ALLOWED_USER_ROLES.map((roleKey) => (
+                                <option
+                                  key={roleKey}
+                                  value={roleKey}
+                                  className="bg-white text-[#0B1F30] dark:bg-[#0B2438] dark:text-[#F1F5F9]"
+                                >
+                                  {formatRoleLabel(roleKey)}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
 
-                        <td className="py-3 px-4 text-center">
-                          <span
-                            className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums ${
-                              assignedTasksCount > 0
-                                ? 'bg-[#004266]/10 text-[#004266] border border-[#004266]/20 dark:bg-[#3895C9]/20 dark:text-[#7CC4EB] dark:border-[#3895C9]/30'
-                                : 'text-[#64748B]'
-                            }`}
-                          >
-                            {assignedTasksCount}
-                          </span>
-                        </td>
+                          <td className="py-3 px-4 text-center">
+                            <span
+                              className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums ${
+                                assignedTasksCount > 0
+                                  ? 'bg-[#004266]/10 text-[#004266] border border-[#004266]/20 dark:bg-[#3895C9]/20 dark:text-[#7CC4EB] dark:border-[#3895C9]/30'
+                                  : 'text-[#64748B]'
+                              }`}
+                            >
+                              {assignedTasksCount}
+                            </span>
+                          </td>
 
-                        <td className="py-3 px-4 text-center">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
-                            Actif
-                          </span>
-                        </td>
+                          <td className="py-3 px-4 text-center">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                              Actif
+                            </span>
+                          </td>
 
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {!isCurrent && (
-                              <Button
-                                variant="outline"
-                                size="xs"
-                                onClick={() => onSelectUser(user)}
-                                title="Tester l’application sous l’identité de ce membre"
-                                className="text-[11px] font-semibold gap-1 cursor-pointer"
-                              >
-                                <span>Incarner</span>
-                              </Button>
-                            )}
+                          <td className="py-3 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {!isCurrent && (
+                                <Button
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() => onSelectUser(user)}
+                                  title="Tester l’application sous l’identité de ce membre"
+                                  className="text-[11px] font-semibold gap-1 cursor-pointer"
+                                >
+                                  <span>Incarner</span>
+                                </Button>
+                              )}
 
-                            {!isCurrent && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenResetPassword(user)}
-                                title={`Réinitialiser le mot de passe de ${user.name}`}
-                                aria-label={`Réinitialiser le mot de passe de ${user.name}`}
-                                className="p-1.5 rounded-lg text-[#486075] hover:text-[#004266] hover:bg-[#004266]/10 dark:text-[#9FB3C8] dark:hover:text-[#7CC4EB] dark:hover:bg-[#3895C9]/20 transition-colors cursor-pointer"
-                              >
-                                <KeyRound className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
-                            {!isCurrent && (
-                              isPendingDelete ? (
-                                <div className="flex items-center gap-1">
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="destructive"
-                                    onClick={() => handleDeleteUser(user.id, user.name)}
-                                    className="text-[10px] h-6 px-2 cursor-pointer"
-                                  >
-                                    Confirmer
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="ghost"
-                                    onClick={() => setPendingDeleteUserId(null)}
-                                    className="text-[10px] h-6 px-2 cursor-pointer"
-                                  >
-                                    Annuler
-                                  </Button>
-                                </div>
-                              ) : (
+                              {!isCurrent && (
                                 <button
                                   type="button"
-                                  onClick={() => setPendingDeleteUserId(user.id)}
-                                  title="Supprimer ce membre"
-                                  className="p-1.5 rounded-lg text-[#486075] hover:text-rose-600 hover:bg-rose-50 dark:text-[#9FB3C8] dark:hover:text-rose-400 dark:hover:bg-rose-500/20 transition-colors cursor-pointer"
+                                  onClick={() => handleOpenResetPassword(user)}
+                                  title={`Réinitialiser le mot de passe de ${user.name}`}
+                                  aria-label={`Réinitialiser le mot de passe de ${user.name}`}
+                                  className="p-1.5 rounded-lg text-[#486075] hover:text-[#004266] hover:bg-[#004266]/10 dark:text-[#9FB3C8] dark:hover:text-[#7CC4EB] dark:hover:bg-[#3895C9]/20 transition-colors cursor-pointer"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <KeyRound className="w-3.5 h-3.5" />
                                 </button>
-                              )
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                              )}
+
+                              {!isCurrent && (
+                                isPendingDelete ? (
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="destructive"
+                                      onClick={() => handleDeleteUser(user.id, user.name)}
+                                      className="text-[10px] h-6 px-2 cursor-pointer"
+                                    >
+                                      Confirmer
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="ghost"
+                                      onClick={() => setPendingDeleteUserId(null)}
+                                      className="text-[10px] h-6 px-2 cursor-pointer"
+                                    >
+                                      Annuler
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPendingDeleteUserId(user.id)}
+                                    title="Supprimer ce membre"
+                                    className="p-1.5 rounded-lg text-[#486075] hover:text-rose-600 hover:bg-rose-50 dark:text-[#9FB3C8] dark:hover:text-rose-400 dark:hover:bg-rose-500/20 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* SECTION 3: SECURITY & RBAC */}
       {activeSection === 'security' && (

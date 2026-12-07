@@ -1,6 +1,6 @@
 ---
-Jour: Mardi 17 Novembre 2026 (2026-11-17)
-Heure de la dernière modif: 13:15:00 CET (12:15:00 UTC)
+Jour: Jeudi 3 Décembre 2026 (2026-12-03)
+Heure de la dernière modif: 09:15:00 CET (08:15:00 UTC)
 Auteur: niceboy
 Module: Index Général & Cartographie de Progression
 ---
@@ -21,7 +21,7 @@ Ce dossier consigne l'historique de conception, l'état d'avancement réel, les 
 | **01** | [`01-gestion-taches-et-vues.md`](./01-gestion-taches-et-vues.md) | Modèle de tâche (4 statuts), Kanban 4 colonnes, Listes, Calendrier & Notifications | **Opérationnel (4 statuts + Push)** | Faible |
 | **02** | [`02-circuit-revue-maker-checker.md`](./02-circuit-revue-maker-checker.md) | Workflow Maker-Checker, Studio Diff Word .docx & Excel .xlsx, OCC & Modération | **Opérationnel, Diff Office & OCC Actifs** | Très Faible |
 | **03** | [`03-moteur-rapports-et-synthese-pdf.md`](./03-moteur-rapports-et-synthese-pdf.md) | Moteur de reporting exécutif, génération PDF A4, métriques fiscales & exports | **Opérationnel** | Modérée |
-| **04** | [`04-metriques-kpis-et-benchmark.md`](./04-metriques-kpis-et-benchmark.md) | Statistiques temps réel (répartition 4 statuts), benchmark sectoriel & productivité | **Opérationnel** | Faible |
+| **04** | [`04-metriques-kpis-et-benchmark.md`](./04-metriques-kpis-et-benchmark.md) | Statistiques temps réel (répartition 4 statuts), benchmark sectoriel & future vue *Performances du Personnel* | **Opérationnel (+ Évolution Planifiée)** | Faible |
 | **05** | [`05-persistance-bdd-et-synchronisation.md`](./05-persistance-bdd-et-synchronisation.md) | Architecture PostgreSQL/Drizzle (`tasks`, `notifications`, `user`), API Sync & Healthcheck | **Opérationnel (Notifications & RLS)** | Faible / Modérée |
 | **06** | [`06-securite-rbac-et-audit-trail.md`](./06-securite-rbac-et-audit-trail.md) | Sécurité OWASP, RBAC multi-rôles, Isolation SSE/Notifications, Better Auth & Audit | **Durci & Validé** | Faible |
 | **07** | [`07-integrations-pwa-et-m365.md`](./07-integrations-pwa-et-m365.md) | PWA (mode hors-ligne, Service Worker), Microsoft 365 & formats iCalendar | **Opérationnel** | Modérée |

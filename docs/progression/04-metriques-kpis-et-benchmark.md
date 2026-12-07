@@ -1,6 +1,6 @@
 ---
-Jour: Mardi 17 Novembre 2026 (2026-11-17)
-Heure de la dernière modif: 13:15:00 CET (12:15:00 UTC)
+Jour: Jeudi 3 Décembre 2026 (2026-12-03)
+Heure de la dernière modif: 09:15:00 CET (08:15:00 UTC)
 Auteur: niceboy
 Module: Métriques Métier, KPIs & Benchmark de Performance
 ---
@@ -88,3 +88,40 @@ Dans un contexte fiscal soumis à une forte saisonnalité (période fiscale de c
 - **Cause racine :** Architecture hybride avec persistance locale réactive privilégiant la souplesse.
 - **Impact :** Montée en charge limitée si le volume de données historiques atteint 50 000 tâches après plusieurs années d'exploitation.
 - **Plan de remédiation :** Créer une table de synthèse périodique `kpi_daily_snapshots` alimentée par un trigger de fin de journée.
+
+---
+
+## 5. 🔮 Fonctionnalités à Venir — Section « Performances du Personnel » (`StatsView.tsx`)
+
+> **Statut :** Planifié (cahier fonctionnel validé — prêt pour implémentation ultérieure dans l'onglet **Statistiques**).
+
+Cette nouvelle sous-section de l’onglet **Statistiques** fournira des graphiques et indicateurs de performance sur les collaborateurs, à la fois en **vue globale / par pôle métier** et en **vue individuelle** par membre.
+
+### A. Données déjà disponibles dans le modèle actuel (Phase 1 — Sans saisie supplémentaire)
+1. **Production & Complétion (`Task`) :**
+   - Volume de tâches assignées, créées et terminées (`assigneeId`, `creatorId`, `completed`).
+   - Taux de complétion individuel et par pôle (**Fiscalité**, **Comptabilité**, **Juridique**, **Recherche & Innovation**).
+   - Avancement granulaire des sous-tâches (`subtasks`).
+2. **Ponctualité & Vélocité (`Task`) :**
+   - Respect des échéances : part des tâches clôturées avant `dueDate` / `dueTime` vs en retard.
+   - Délai moyen de clôture (`completedAt - createdAt`).
+   - Charge active et goulots d'étranglement : tâches `todo`, `in_progress`, `waiting`, et priorités (`urgent`, `high`, `medium`, `low`).
+3. **Qualité & Revue Métier (`ReviewDossier`) :**
+   - *First Pass Yield* : pourcentage de dossiers validés directement par le superviseur sans passage par `demande_corrections` (`maker` / `checker`).
+   - Réactivité de supervision (`approvedAt - submittedAt`), nombre d'itérations (`version`), et respect de `estimatedDeliverableDate`.
+
+### B. Données complémentaires à recueillir (Phase 2 — Optionnel)
+- **Temps estimé / Temps réel passé** : saisie légère sur les tâches et dossiers pour mesurer l'écart prévisionnel et la capacité horaire.
+- **Historique horodaté des transitions de statut (`ActivityLog`)** : distinguer le temps actif (`in_progress`) du temps d'attente externe (`waiting`).
+- **Capacité cible hebdomadaire par rôle** : seuils indicatifs par profil (*Stagiaire*, *Employé*, *Employé et CM*, *Associé*) pour anticiper les surcharges.
+
+### C. Visualisations & Graphiques prévus
+- **Sélecteur de portée et de période :** Bascule **Vue Globale / Pôles** vs **Fiche Collaborateur**, avec filtre temporel (`7 jours`, `30 jours`, `Trimestre`).
+- **Courbe d'évolution temporelle :** Tâches assignées vs terminées dans le temps.
+- **Barres empilées par collaborateur ou par pôle :** Répartition *Terminées à temps*, *En cours*, *En attente*, *En retard*.
+- **Jauge / Anneau de ponctualité & qualité :** Respect des délais + taux de validation directe sans correction.
+- **Graphique comparatif (Radar / Barres) :** Positionnement individuel par rapport à la moyenne du pôle (ponctualité, rapidité, volume, urgences).
+
+### D. Règles d'accès & Confidentialité (RBAC)
+- **Administrateur, Associé, Employé et CM :** Accès complet aux vues globales, comparatifs inter-pôles et fiches individuelles des collaborateurs.
+- **Employé & Stagiaire :** Accès strictement limité à leurs propres performances personnelles, comparées uniquement à la moyenne anonymisée de leur pôle (sans exposition des scores nominatifs des autres membres).

@@ -13,6 +13,7 @@ import {
   normalizeUserRole,
   isValidCabinetDepartment,
   normalizeCabinetDepartment,
+  partitionBulkRoleTargets,
   formatRoleLabel,
   filterTasksForUser,
   filterNotificationsForUser,
@@ -548,6 +549,19 @@ describe('RBAC & Task Visibility Scoping Logic', () => {
       expect(formatRoleLabel('member')).toBe('Employé');
       expect(formatRoleLabel('stagiaire')).toBe('Stagiaire');
       expect(formatRoleLabel('guest')).toBe('Stagiaire');
+    });
+
+    it('partitions bulk role targets while automatically protecting the active admin account', () => {
+      const result = partitionBulkRoleTargets(
+        ['user-alice', 'user-admin', 'user-alice', '  ', 'user-stagiaire'],
+        'user-admin'
+      );
+      expect(result.targetIds).toEqual(['user-alice', 'user-stagiaire']);
+      expect(result.excludedSelf).toBe(true);
+
+      const onlySelf = partitionBulkRoleTargets(['user-admin'], 'user-admin');
+      expect(onlySelf.targetIds).toEqual([]);
+      expect(onlySelf.excludedSelf).toBe(true);
     });
   });
 });

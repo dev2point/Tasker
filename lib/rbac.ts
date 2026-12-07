@@ -367,3 +367,32 @@ export function formatRoleLabel(role?: User['role'] | string | null): string {
   }
 }
 
+/**
+ * Deduplicates requested user IDs for bulk role updates and automatically
+ * excludes the active administrator's own ID to prevent accidental self-demotion.
+ */
+export function partitionBulkRoleTargets(
+  requestedIds: readonly string[],
+  activeAdminId?: string | null
+): { targetIds: string[]; excludedSelf: boolean } {
+  const seen = new Set<string>();
+  const targetIds: string[] = [];
+  let excludedSelf = false;
+  const cleanAdminId = activeAdminId ? String(activeAdminId).trim() : '';
+
+  for (const rawId of requestedIds) {
+    if (typeof rawId !== 'string') continue;
+    const id = rawId.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+
+    if (cleanAdminId && id === cleanAdminId) {
+      excludedSelf = true;
+      continue;
+    }
+    targetIds.push(id);
+  }
+
+  return { targetIds, excludedSelf };
+}
+
